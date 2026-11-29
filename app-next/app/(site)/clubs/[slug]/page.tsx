@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { BookingDialog } from "@/components/site/booking-dialog";
 import { JoinClubBlock } from "@/components/site/join-club-block";
+import { RankMedal } from "@/components/ui/rank-medal";
+import { divisionShortLabel } from "@/lib/divisions";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const KIND_LABEL: Record<string, string> = {
@@ -33,6 +36,17 @@ export default async function GymPage({ params }: { params: Params }) {
         products: true,
         classes: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
         photos: { orderBy: { createdAt: "desc" } },
+        fighters: {
+          where: { approvalStatus: "approved" },
+          include: {
+            athlete: {
+              include: {
+                passport: true,
+                rankings: { orderBy: { position: "asc" } },
+              },
+            },
+          },
+        },
       },
     }),
   ]);
@@ -263,6 +277,84 @@ export default async function GymPage({ params }: { params: Params }) {
                 )}
               </div>
             </div>
+          </section>
+        )}
+
+        {gym.fighters.length > 0 && (
+          <section className="bg-surface border border-border rounded-2xl p-6">
+            <h2 className="font-display text-xl text-white tracking-wider mb-4">
+              Registered athletes
+            </h2>
+            <ul className="divide-y divide-border">
+              {gym.fighters
+                .map((fp) => {
+                  const best = fp.athlete.rankings[0];
+                  return { fp, best };
+                })
+                .sort((a, b) => {
+                  const ap = a.best?.position ?? 9999;
+                  const bp = b.best?.position ?? 9999;
+                  if (ap !== bp) return ap - bp;
+                  return a.fp.athlete.name.localeCompare(b.fp.athlete.name);
+                })
+                .map(({ fp, best }) => {
+                  const a = fp.athlete;
+                  return (
+                    <li key={a.id}>
+                      <Link
+                        href={`/fighters/${a.id}`}
+                        className="flex items-center gap-4 py-3 hover:bg-surface-2 rounded-lg px-2 -mx-2"
+                      >
+                        <div className="shrink-0">
+                          {best ? (
+                            <RankMedal position={best.position} size="md" />
+                          ) : (
+                            <span className="grid place-items-center size-10 rounded-full border border-border text-muted font-display text-xs">
+                              —
+                            </span>
+                          )}
+                        </div>
+                        <div className="size-10 shrink-0 rounded-full bg-surface-3 overflow-hidden grid place-items-center">
+                          {a.portraitUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={a.portraitUrl}
+                              alt={a.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="font-display text-base text-muted/60">
+                              {a.name[0]?.toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-display text-white tracking-wider truncate">
+                            {a.name}
+                          </p>
+                          <p className="text-xs text-muted truncate">
+                            {a.passport?.fighterNo ?? "Unranked"}
+                            {best ? (
+                              <>
+                                {" · "}
+                                {divisionShortLabel(best.division) || best.division}
+                              </>
+                            ) : (
+                              <>
+                                {" · "}
+                                {divisionShortLabel(a.division) || a.division}
+                              </>
+                            )}
+                          </p>
+                        </div>
+                        <span className="hidden sm:inline font-display text-xs text-muted tracking-wider">
+                          {a.wins}–{a.losses}–{a.draws}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+            </ul>
           </section>
         )}
 

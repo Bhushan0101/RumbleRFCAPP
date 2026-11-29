@@ -5,7 +5,12 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { ChevronDown, LogOut, UserCircle, LifeBuoy } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
-import { sendSupportRequest, type SupportState } from "@/app/actions/support";
+import { createTicket, type TicketActionState } from "@/app/actions/tickets";
+import {
+  TICKET_CATEGORIES,
+  TICKET_CATEGORY_LABEL,
+  type TicketCategory,
+} from "@/lib/tickets";
 import { cn } from "@/lib/cn";
 
 type Props = {
@@ -21,8 +26,6 @@ function initials(name: string) {
     .slice(0, 2)
     .join("") || "W";
 }
-
-const initial: SupportState = { ok: false, message: "" };
 
 export function UserMenu({ name, email, role }: Props) {
   const [open, setOpen] = React.useState(false);
@@ -146,13 +149,8 @@ function SupportDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const [state, action, pending] = useActionState(sendSupportRequest, initial);
-  React.useEffect(() => {
-    if (state.ok) {
-      const t = setTimeout(onClose, 2500);
-      return () => clearTimeout(t);
-    }
-  }, [state.ok, onClose]);
+  const ticketInitial: TicketActionState = { ok: false, message: "" };
+  const [state, action, pending] = useActionState(createTicket, ticketInitial);
 
   if (!open) return null;
   return (
@@ -166,10 +164,11 @@ function SupportDialog({
         <div className="flex items-start justify-between">
           <div>
             <h2 className="font-display text-2xl tracking-wider text-[#07251b]">
-              Get support
+              Open a support ticket
             </h2>
             <p className="text-sm text-neutral-500 mt-1">
-              Message the W.U.C.O team. We'll reply to the email on your account.
+              You&apos;ll see the full thread in your portal and get an email
+              when W.U.C.O replies.
             </p>
           </div>
           <button
@@ -181,19 +180,31 @@ function SupportDialog({
             ×
           </button>
         </div>
-        {state.message && (
-          <p
-            className={cn(
-              "mt-4 p-3 rounded-lg text-sm border",
-              state.ok
-                ? "bg-emerald/10 text-emerald-ink border-emerald/30"
-                : "bg-red-50 text-red-700 border-red-200",
-            )}
-          >
+        {state.message && !state.ok && (
+          <p className="mt-4 p-3 rounded-lg text-sm border bg-red-50 text-red-700 border-red-200">
             {state.message}
           </p>
         )}
-        <form action={action} className="mt-5 space-y-3">
+        <form
+          action={action}
+          className="mt-5 space-y-3"
+        >
+          <label className="block">
+            <span className="font-display text-[11px] tracking-wider text-neutral-600 uppercase block mb-1.5">
+              Category
+            </span>
+            <select
+              name="category"
+              defaultValue="other"
+              className="w-full px-4 py-2.5 bg-white border border-neutral-300 rounded-lg text-[#07251b] focus:border-emerald outline-none"
+            >
+              {TICKET_CATEGORIES.map((c: TicketCategory) => (
+                <option key={c} value={c}>
+                  {TICKET_CATEGORY_LABEL[c]}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="block">
             <span className="font-display text-[11px] tracking-wider text-neutral-600 uppercase block mb-1.5">
               Subject
@@ -205,45 +216,27 @@ function SupportDialog({
               className="w-full px-4 py-2.5 bg-white border border-neutral-300 rounded-lg text-[#07251b] focus:border-emerald outline-none"
             />
           </label>
-          <fieldset>
-            <legend className="font-display text-[11px] tracking-wider text-neutral-600 uppercase block mb-1.5">
-              Priority
-            </legend>
-            <div className="grid grid-cols-4 gap-2">
-              {(
-                [
-                  { v: "low", label: "Low", colour: "border-neutral-300 text-neutral-600" },
-                  { v: "normal", label: "Normal", colour: "border-emerald/40 text-emerald" },
-                  { v: "high", label: "High", colour: "border-gold text-gold-ink" },
-                  { v: "urgent", label: "Urgent", colour: "border-red-400 text-red-600" },
-                ] as const
-              ).map((p) => (
-                <label
-                  key={p.v}
-                  className={`flex items-center justify-center gap-1.5 px-3 py-2 border rounded-lg cursor-pointer text-xs font-display tracking-wider uppercase has-[input:checked]:ring-2 has-[input:checked]:ring-offset-1 has-[input:checked]:ring-emerald bg-white ${p.colour}`}
-                >
-                  <input
-                    type="radio"
-                    name="priority"
-                    value={p.v}
-                    defaultChecked={p.v === "normal"}
-                    className="sr-only"
-                  />
-                  {p.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
           <label className="block">
             <span className="font-display text-[11px] tracking-wider text-neutral-600 uppercase block mb-1.5">
               Message
             </span>
             <textarea
-              name="message"
+              name="body"
               required
               rows={5}
               maxLength={4000}
               className="w-full px-4 py-2.5 bg-white border border-neutral-300 rounded-lg text-[#07251b] focus:border-emerald outline-none"
+            />
+          </label>
+          <label className="block">
+            <span className="font-display text-[11px] tracking-wider text-neutral-600 uppercase block mb-1.5">
+              Attach a screenshot (optional, max 5 MB)
+            </span>
+            <input
+              type="file"
+              name="attachment"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="text-xs text-neutral-600"
             />
           </label>
           <div className="flex gap-2 justify-end pt-2">
@@ -259,7 +252,7 @@ function SupportDialog({
               disabled={pending}
               className="px-5 py-2.5 rounded-full bg-emerald text-white font-display font-bold text-xs tracking-wider uppercase hover:bg-emerald-hi disabled:opacity-50"
             >
-              {pending ? "Sending…" : "Send message →"}
+              {pending ? "Opening…" : "Open ticket →"}
             </button>
           </div>
         </form>

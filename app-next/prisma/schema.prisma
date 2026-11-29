@@ -46,6 +46,9 @@ model PortalUser {
   rankingReviewed   RankingAccessRequest[]   @relation("RankingReviewer")
   rankingShareTokens        RankingShareToken[] @relation("RankingShareTarget")
   rankingShareTokensCreated RankingShareToken[] @relation("RankingShareCreator")
+  supportTickets            SupportTicket[]        @relation("TicketOwner")
+  assignedTickets           SupportTicket[]        @relation("TicketAssignee")
+  ticketMessages            SupportTicketMessage[] @relation("TicketMessageAuthor")
 
   @@map("portal_users")
 }
@@ -686,4 +689,48 @@ model RankingShareToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("ranking_share_tokens")
+}
+
+// Support ticket raised by a fighter (or any portal user). Categorised
+// ("site_issue" | "profile_update" | "record_update" | "other"); state machine
+// is "open" → "processing" (admin claims) → "closed" (admin or fighter), and
+// either side can reopen by setting status back to "open".
+model SupportTicket {
+  id              Int      @id @default(autoincrement())
+  userId          Int
+  category        String   @default("other")
+  subject         String
+  status          String   @default("open") // 'open' | 'processing' | 'closed'
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+  lastMessageAt   DateTime @default(now())
+  assignedAdminId Int?
+  closedAt        DateTime?
+
+  user     PortalUser  @relation("TicketOwner",    fields: [userId],          references: [id], onDelete: Cascade)
+  assignee PortalUser? @relation("TicketAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  messages SupportTicketMessage[]
+
+  @@index([status, lastMessageAt(sort: Desc)])
+  @@index([userId, lastMessageAt(sort: Desc)])
+  @@map("support_tickets")
+}
+
+// Every reply AND every status change is a message on the ticket, so the
+// admin sees a single audit trail. `kind = 'message'` is a human reply;
+// `kind = 'status_change'` is a system entry rendered as a trail event.
+model SupportTicketMessage {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  authorId  Int
+  body      String   @default("")
+  imageUrl  String?
+  kind      String   @default("message") // 'message' | 'status_change'
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author PortalUser    @relation("TicketMessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_messages")
 }

@@ -7,8 +7,7 @@ import { PageHeader } from "@/components/site/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ReviewForm } from "@/components/forms/review-form";
 import { DeleteFighterButton } from "@/components/forms/delete-fighter-button";
-import { AdminMartialArtClassFields } from "@/components/forms/admin-martial-art-class-fields";
-import { updateFighter } from "@/app/actions/admin-editor";
+import { FighterEditModal } from "@/components/forms/fighter-edit-modal";
 import { martialArtName, classDisplayName, martialArtRequiresClass } from "@/lib/martial-arts";
 import { divisionDisplayName, genderName } from "@/lib/divisions";
 
@@ -62,6 +61,19 @@ export default async function AdminFightersPage({
     },
     orderBy: [{ approvalStatus: "asc" }, { athlete: { name: "asc" } }],
   });
+
+  // Dropdown options for the full-edit form on approved rows.
+  const [allGyms, allCoaches] = await Promise.all([
+    prisma.gym.findMany({
+      where: { status: "active" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.coach.findMany({
+      select: { id: true, name: true, gymId: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
   const counts = await prisma.fighterProfile.groupBy({
     by: ["approvalStatus"],
@@ -187,7 +199,48 @@ export default async function AdminFightersPage({
                       </span>
                     </p>
                   </div>
-                  <StatusBadge status={a.approvalStatus} />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <StatusBadge status={a.approvalStatus} />
+                    {a.approvalStatus === "approved" && (
+                      <FighterEditModal
+                        fighter={{
+                          athleteId: a.athleteId,
+                          athlete: {
+                            name: a.athlete.name,
+                            nickname: a.athlete.nickname,
+                            dateOfBirth: a.athlete.dateOfBirth,
+                            country: a.athlete.country,
+                            portraitUrl: a.athlete.portraitUrl,
+                            gender: a.athlete.gender,
+                            division: a.athlete.division,
+                            biography: a.athlete.biography,
+                            instagramHandle: a.athlete.instagramHandle,
+                            facebookUrl: a.athlete.facebookUrl,
+                            tiktokHandle: a.athlete.tiktokHandle,
+                            declaredWins: a.athlete.declaredWins,
+                            declaredLosses: a.athlete.declaredLosses,
+                            declaredDraws: a.athlete.declaredDraws,
+                            disciplines: a.athlete.disciplines.map((d) => ({
+                              martialArt: d.martialArt,
+                              classCode: d.classCode,
+                              wins: d.wins,
+                              losses: d.losses,
+                              draws: d.draws,
+                              isPrimary: d.isPrimary,
+                            })),
+                          },
+                          approvalStatus: a.approvalStatus,
+                          reviewNote: a.reviewNote,
+                          gymId: a.gymId,
+                          coachId: a.coachId,
+                          hasInjuries: a.hasInjuries,
+                          injuriesDetails: a.injuriesDetails,
+                        }}
+                        clubs={allGyms}
+                        coaches={allCoaches}
+                      />
+                    )}
+                  </div>
                 </header>
 
                 {a.reviewNote && !/^Gym:\s.*(·\s*Coach:|$)/.test(a.reviewNote) && (
@@ -198,119 +251,45 @@ export default async function AdminFightersPage({
 
                 <ApplicationDetails app={a} />
 
-                <div className="grid gap-4 md:grid-cols-2">
-                  {/* Decision form */}
-                  <div>
-                    <h4 className="font-display text-xs tracking-wider text-gold uppercase mb-3">
-                      Review decision
-                    </h4>
-                    <ReviewForm
+                {a.approvalStatus === "approved" ? (
+                  /* Approved: no review form, only the delete safety-valve. Full
+                     edit lives in the modal opened from the header button. */
+                  <div className="mt-4 pt-4 border-t border-border">
+                    <DeleteFighterButton
                       athleteId={a.athleteId}
-                      currentStatus={a.approvalStatus}
+                      fighterName={a.athlete.name}
                     />
-                    <div className="mt-4 pt-4 border-t border-border">
-                      <DeleteFighterButton
+                  </div>
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {/* Decision form */}
+                    <div>
+                      <h4 className="font-display text-xs tracking-wider text-gold uppercase mb-3">
+                        Review decision
+                      </h4>
+                      <ReviewForm
                         athleteId={a.athleteId}
-                        fighterName={a.athlete.name}
+                        currentStatus={a.approvalStatus}
                       />
+                      <div className="mt-4 pt-4 border-t border-border">
+                        <DeleteFighterButton
+                          athleteId={a.athleteId}
+                          fighterName={a.athlete.name}
+                        />
+                      </div>
+                    </div>
+                    <div className="bg-bg border border-dashed border-border rounded-lg p-4 text-xs text-muted">
+                      Full edit opens once this fighter is approved. Use the
+                      review decision on the left to approve first.
                     </div>
                   </div>
-
-                  {/* Full edit form */}
-                  <details className="bg-bg border border-border">
-                    <summary className="cursor-pointer px-4 py-3 font-display text-xs tracking-wider text-gold uppercase">
-                      Edit fighter profile & record
-                    </summary>
-                    <form action={updateFighter} className="p-4 space-y-3">
-                      <input
-                        type="hidden"
-                        name="athlete_id"
-                        value={a.athleteId}
-                      />
-                      <Row>
-                        <F label="Full name" name="name" def={a.athlete.name} />
-                        <F
-                          label="Nickname"
-                          name="nickname"
-                          def={a.athlete.nickname}
-                        />
-                      </Row>
-                      <Row>
-                        <AdminMartialArtClassFields
-                          initialGender={a.athlete.gender ?? ""}
-                          initialDivision={a.athlete.division ?? ""}
-                          initialDisciplines={a.athlete.disciplines.map((d) => ({
-                            martialArt: d.martialArt,
-                            classCode: d.classCode,
-                            wins: d.wins,
-                            losses: d.losses,
-                            draws: d.draws,
-                            isPrimary: d.isPrimary,
-                          }))}
-                        />
-                      </Row>
-                      <Row>
-                        <F
-                          label="Country"
-                          name="country"
-                          def={a.athlete.country}
-                        />
-                      </Row>
-                      <label className="block">
-                        <span className="font-display text-[10px] tracking-wider text-gold uppercase">
-                          Biography
-                        </span>
-                        <textarea
-                          name="biography"
-                          rows={3}
-                          defaultValue={a.athlete.biography ?? ""}
-                          className="w-full mt-1 px-3 py-2 bg-bg border border-border text-white text-sm"
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        className="bg-emerald text-white px-4 py-2 font-display text-xs tracking-wider hover:bg-emerald-hi"
-                      >
-                        Save profile →
-                      </button>
-                    </form>
-                  </details>
-                </div>
+                )}
               </article>
             ))}
           </div>
         )}
       </Container>
     </>
-  );
-}
-
-function Row({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{children}</div>;
-}
-function F({
-  label,
-  name,
-  def,
-  type = "text",
-}: {
-  label: string;
-  name: string;
-  def: string;
-  type?: string;
-}) {
-  return (
-    <label className="block">
-      <span className="font-display text-[10px] tracking-wider text-gold uppercase">
-        {label}
-      </span>
-      <input
-        name={name}
-        type={type}
-        defaultValue={def}
-        className="w-full mt-1 px-3 py-2 bg-bg border border-border text-white text-sm"
-      />
-    </label>
   );
 }
 

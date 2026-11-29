@@ -112,6 +112,46 @@ export default async function ClubPortalPage() {
     }),
   ]);
 
+  // Which of this club's fighters already have a row for an upcoming event?
+  // Keyed `${eventId}:${athleteId}`.
+  const clubAthleteIds = gym.fighters
+    .filter((f) => f.approvalStatus === "approved")
+    .map((f) => f.athlete.id);
+  const existingRegs =
+    clubAthleteIds.length > 0 && upcomingEvents.length > 0
+      ? await prisma.eventRegistration.findMany({
+          where: {
+            athleteId: { in: clubAthleteIds },
+            eventId: { in: upcomingEvents.map((e) => e.id) },
+            status: {
+              in: [
+                "interested",
+                "pending_fighter",
+                "offered",
+                "accepted",
+                "confirmed",
+              ],
+            },
+          },
+          select: {
+            eventId: true,
+            athleteId: true,
+            status: true,
+            raisedByGymId: true,
+          },
+        })
+      : [];
+  const existingRegMap: Record<
+    string,
+    { status: string; viaClub: boolean }
+  > = {};
+  for (const r of existingRegs) {
+    existingRegMap[`${r.eventId}:${r.athleteId}`] = {
+      status: r.status,
+      viaClub: r.raisedByGymId === gym.id,
+    };
+  }
+
   // Only offer to invite fighters not already on this club.
   const inviteCandidates: FighterSearchOption[] = allFighters
     .filter((a) => a.profile?.gymId !== gym.id)
@@ -318,7 +358,11 @@ export default async function ClubPortalPage() {
               must confirm before the W.U.C.O admin sees the interest.
             </p>
           </header>
-          <ClubEventInterestForm members={members} events={events} />
+          <ClubEventInterestForm
+            members={members}
+            events={events}
+            existing={existingRegMap}
+          />
         </section>
 
         {/* --- Fighters affiliated with the club ---------------------- */}

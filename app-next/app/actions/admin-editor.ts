@@ -27,6 +27,8 @@ async function requireRankingAccess() {
 
 const MARTIAL_ART_IDS = MARTIAL_ARTS.map((m) => m.id) as [string, ...string[]];
 const GENDER_IDS = ["", "male", "female"] as const;
+const ALLOWED_PORTRAIT_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
 
 const disciplineRowSchema = z.object({
   martial_art: z.enum(MARTIAL_ART_IDS),
@@ -52,6 +54,13 @@ const disciplinesSchema = z
     }
   });
 
+const APPROVAL_STATUSES = [
+  "pending_approval",
+  "approved",
+  "rejected",
+  "suspended",
+] as const;
+
 const fighterEditSchema = z
   .object({
     athlete_id: z.coerce.number().int().positive(),
@@ -62,6 +71,34 @@ const fighterEditSchema = z
     division: z.string().max(120).optional().default(""),
     country: z.string().max(60).optional().default(""),
     biography: z.string().max(4000).optional().default(""),
+    date_of_birth: z
+      .string()
+      .max(10)
+      .regex(/^(\d{4}-\d{2}-\d{2})?$/, "Use YYYY-MM-DD.")
+      .optional()
+      .default(""),
+    instagram_handle: z.string().max(120).optional().default(""),
+    facebook_url: z.string().max(400).optional().default(""),
+    tiktok_handle: z.string().max(120).optional().default(""),
+    declared_wins: z.coerce.number().int().min(0).max(999).optional().default(0),
+    declared_losses: z.coerce.number().int().min(0).max(999).optional().default(0),
+    declared_draws: z.coerce.number().int().min(0).max(999).optional().default(0),
+    approval_status: z.enum(APPROVAL_STATUSES).optional(),
+    review_note: z.string().max(2000).optional().default(""),
+    gym_id: z
+      .union([z.literal(""), z.coerce.number().int().positive()])
+      .optional()
+      .default(""),
+    coach_id: z
+      .union([z.literal(""), z.coerce.number().int().positive()])
+      .optional()
+      .default(""),
+    has_injuries: z
+      .union([z.literal("0"), z.literal("1"), z.literal("on")])
+      .optional()
+      .default("0")
+      .transform((v) => (v === "1" || v === "on" ? 1 : 0)),
+    injuries_details: z.string().max(2000).optional().default(""),
   })
   .superRefine((d, ctx) => {
     if (d.disciplines.length === 0) return; // allow clearing all for admin (unusual but OK)
@@ -107,6 +144,37 @@ const fighterEditSchema = z
 
 export async function updateFighter(formData: FormData) {
   const admin = await requireAdmin();
+  // Handle the portrait file separately so Object.fromEntries doesn't coerce
+  // it to "[object File]". Mirrors updatePortraitUrl in app/actions/profile.ts.
+  const portrait = formData.get("portrait");
+  let portraitPublicPath: string | null = null;
+  if (portrait && typeof portrait !== "string" && portrait.size > 0) {
+    if (!ALLOWED_PORTRAIT_TYPES.includes(portrait.type)) {
+      throw new Error("Portrait must be JPG, PNG, WEBP or GIF.");
+    }
+    if (portrait.size > MAX_PORTRAIT_BYTES) {
+      throw new Error("Portrait is larger than 5 MB.");
+    }
+    const ext =
+      portrait.type === "image/png"
+        ? "png"
+        : portrait.type === "image/webp"
+          ? "webp"
+          : portrait.type === "image/gif"
+            ? "gif"
+            : "jpg";
+    const athleteIdRaw = Number(formData.get("athlete_id"));
+    const name = `${athleteIdRaw}-${Date.now()}.${ext}`;
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    const dir = join(process.cwd(), "public", "uploads", "fighters");
+    await mkdir(dir, { recursive: true });
+    const buf = Buffer.from(await portrait.arrayBuffer());
+    await writeFile(join(dir, name), buf);
+    portraitPublicPath = `/uploads/fighters/${name}`;
+  }
+  // Strip the File entry so zod's Object.fromEntries pass doesn't trip over it.
+  formData.delete("portrait");
   const parsed = fighterEditSchema.parse(Object.fromEntries(formData));
   const primary = parsed.disciplines.find((r) => r.is_primary) ?? parsed.disciplines[0];
   await prisma.$transaction(async (tx) => {
@@ -121,9 +189,34 @@ export async function updateFighter(formData: FormData) {
         division: parsed.division,
         country: parsed.country,
         biography: parsed.biography,
+        dateOfBirth: parsed.date_of_birth,
+        instagramHandle: parsed.instagram_handle,
+        facebookUrl: parsed.facebook_url,
+        tiktokHandle: parsed.tiktok_handle,
         wins: primary?.wins ?? 0,
         losses: primary?.losses ?? 0,
         draws: primary?.draws ?? 0,
+        declaredWins: parsed.declared_wins,
+        declaredLosses: parsed.declared_losses,
+        declaredDraws: parsed.declared_draws,
+        ...(portraitPublicPath ? { portraitUrl: portraitPublicPath } : {}),
+      },
+    });
+    await tx.fighterProfile.update({
+      where: { athleteId: parsed.athlete_id },
+      data: {
+        ...(parsed.approval_status
+          ? {
+              approvalStatus: parsed.approval_status,
+              reviewedById: Number(admin.id),
+              reviewedAt: new Date(),
+            }
+          : {}),
+        reviewNote: parsed.review_note,
+        hasInjuries: parsed.has_injuries,
+        injuriesDetails: parsed.injuries_details,
+        gymId: parsed.gym_id === "" ? null : (parsed.gym_id as number),
+        coachId: parsed.coach_id === "" ? null : (parsed.coach_id as number),
       },
     });
     await tx.athleteDiscipline.deleteMany({ where: { athleteId: parsed.athlete_id } });
@@ -162,6 +255,7 @@ export async function updateFighter(formData: FormData) {
   });
   revalidatePath("/portal/admin/fighters");
   revalidatePath(`/fighters/${parsed.athlete_id}`);
+  revalidatePath("/passport");
   revalidatePath("/");
 }
 

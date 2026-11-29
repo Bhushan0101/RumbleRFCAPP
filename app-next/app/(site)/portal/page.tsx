@@ -301,6 +301,7 @@ async function AdminDashboard({ name }: { name: string }) {
           <QuickTile href="/portal/admin/inbox" title="Inbox" />
           <QuickTile href="/portal/admin/account-deletions" title="Deletion requests" />
           <QuickTile href="/portal/admin/verifications" title="Verification requests" />
+          <QuickTile href="/portal/admin/tickets" title="Support tickets" />
         </section>
 
         <form action={signOutAction}>
@@ -518,11 +519,19 @@ async function FighterDashboard({ userId, name }: { userId: number; name: string
             </section>
           </div>
         )}
-        <form action={signOutAction}>
-          <button className="text-xs text-muted hover:text-white underline">
-            Sign out
-          </button>
-        </form>
+        <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-border">
+          <Link
+            href="/portal/tickets"
+            className="text-xs text-gold font-display tracking-wider underline"
+          >
+            My support tickets →
+          </Link>
+          <form action={signOutAction}>
+            <button className="text-xs text-muted hover:text-white underline">
+              Sign out
+            </button>
+          </form>
+        </div>
       </Container>
     </>
   );

@@ -57,6 +57,28 @@ export default async function AdminEventsPage() {
     }),
   ]);
 
+  // Resolve club names for any registrations raised by a club on behalf of a
+  // fighter, so the admin list can show "via <Gym>" on pending_fighter rows.
+  const raisedGymIds = Array.from(
+    new Set(
+      events
+        .flatMap((e) => e.registrations)
+        .map((r) => r.raisedByGymId)
+        .filter((id): id is number => id != null),
+    ),
+  );
+  const raisedGymNames: Record<number, string> =
+    raisedGymIds.length === 0
+      ? {}
+      : Object.fromEntries(
+          (
+            await prisma.gym.findMany({
+              where: { id: { in: raisedGymIds } },
+              select: { id: true, name: true },
+            })
+          ).map((g) => [g.id, g.name]),
+        );
+
   // Flatten the full opponent pool once; the client form filters by the chosen
   // division + the interested fighter's primary discipline.
   const opponentPool: OpponentOption[] = fighters.map((f) => {
@@ -437,6 +459,10 @@ export default async function AdminEventsPage() {
                       offerSentAt: r.offerSentAt?.toISOString() ?? null,
                       respondedAt: r.respondedAt?.toISOString() ?? null,
                       confirmedAt: r.confirmedAt?.toISOString() ?? null,
+                      raisedByClubName:
+                        r.raisedByGymId != null
+                          ? raisedGymNames[r.raisedByGymId] ?? null
+                          : null,
                     };
                   })}
                 />
@@ -496,7 +522,7 @@ export default async function AdminEventsPage() {
                       <option value="draw">Draw</option>
                     </select>
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <F label="Method" name="method" def="Decision" />
                     <F label="Round" name="round" type="number" />
                     <F label="Time" name="time" def="05:00" />
@@ -565,6 +591,7 @@ type Registration = {
   offerSentAt: string | null;
   respondedAt: string | null;
   confirmedAt: string | null;
+  raisedByClubName: string | null;
 };
 
 const STATUS_STYLE: Record<string, string> = {
@@ -605,6 +632,11 @@ function RegistrationsPanel({
               >
                 {r.status.replace("_", " ").toUpperCase()}
               </span>
+              {r.raisedByClubName && (
+                <span className="text-[10px] text-muted">
+                  via {r.raisedByClubName}
+                </span>
+              )}
               {r.offerSentAt && (
                 <span className="text-[10px] text-muted">
                   offered {r.offerSentAt.slice(0, 10)}

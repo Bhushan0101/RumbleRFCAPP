@@ -4,6 +4,7 @@ import * as React from "react";
 import { offerBout } from "@/app/actions/event-flow";
 import { ALL_DIVISIONS } from "@/lib/divisions";
 import { martialArtName } from "@/lib/martial-arts";
+import { BOUT_SECTIONS } from "@/lib/bout-sections";
 
 export type OpponentOption = {
   id: number;
@@ -108,12 +109,17 @@ export function AdminOfferBoutForm({
           <span className="font-display text-[9px] tracking-wider text-gold uppercase block mb-0.5">
             Card section
           </span>
-          <input
+          <select
             name="offer_section"
-            type="text"
-            placeholder="Main / Co-Main / Prelim"
+            defaultValue="Main"
             className="w-full px-2 py-1.5 bg-bg border border-border text-white text-xs rounded"
-          />
+          >
+            {BOUT_SECTIONS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="block">
           <span className="font-display text-[9px] tracking-wider text-gold uppercase block mb-0.5">

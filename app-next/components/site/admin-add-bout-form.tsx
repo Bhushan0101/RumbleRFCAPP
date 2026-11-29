@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { GENDERS, ALL_DIVISIONS, divisionsFor } from "@/lib/divisions";
+import { BOUT_SECTIONS } from "@/lib/bout-sections";
 import { scheduleBoutFromAdmin } from "@/app/actions/event-flow";
 
 export type FighterPickOption = {
@@ -192,9 +193,11 @@ export function AdminAddBoutForm({
             defaultValue="Main"
             className="w-full px-3 py-2 bg-bg border border-border text-white text-sm"
           >
-            <option>Main</option>
-            <option>Co-Main</option>
-            <option>Prelim</option>
+            {BOUT_SECTIONS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
           </select>
         </label>
       </div>

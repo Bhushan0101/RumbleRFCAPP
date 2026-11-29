@@ -42,12 +42,12 @@ export function EventInterestBlock({
         style={{ background: "linear-gradient(90deg, rgba(200,164,90,0.1), rgba(11,61,46,0.4))" }}
       >
         <p className="font-display text-xs tracking-widest text-gold uppercase mb-1">
-          Your club wants to put you on this card
+          Your club has registered interest on your behalf
         </p>
         <p className="text-sm text-white mb-4">
           {clubName
-            ? `${clubName} has raised interest on your behalf.`
-            : "Your club has raised interest on your behalf."}{" "}
+            ? `${clubName} has registered interest on your behalf.`
+            : "Your club has registered interest on your behalf."}{" "}
           Confirm to let the W.U.C.O admin know, or decline to hold off.
         </p>
         <div className="flex flex-wrap gap-2">

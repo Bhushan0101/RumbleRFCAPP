@@ -22,7 +22,10 @@ export type MailCategory =
   | "account_closed"
   | "verification_submitted"
   | "verification_verified"
-  | "verification_rejected";
+  | "verification_rejected"
+  | "support_ticket_opened"
+  | "support_ticket_reply"
+  | "support_ticket_status";
 
 export const MAIL_ADMIN = process.env.WUCO_MAIL_ADMIN || "admin@wucoireland.ie";
 export const MAIL_INFO = process.env.WUCO_MAIL_INFO || "info@wucoireland.ie";
