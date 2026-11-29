@@ -230,7 +230,7 @@ function SupportDialog({
           </label>
           <label className="block">
             <span className="font-display text-[11px] tracking-wider text-neutral-600 uppercase block mb-1.5">
-              Attach a screenshot (optional, max 5 MB)
+              Attach a screenshot (optional, max 10 MB)
             </span>
             <input
               type="file"

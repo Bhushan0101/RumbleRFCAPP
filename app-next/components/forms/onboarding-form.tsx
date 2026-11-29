@@ -49,7 +49,7 @@ export function OnboardingForm({
       >
         <Row>
           <Field name="name" label="Official club name" defaultValue={gymName} required />
-          <FileField name="logo" label="Club logo" hint="Up to 5 MB (JPG, PNG, WEBP, GIF, SVG)" />
+          <FileField name="logo" label="Club logo" hint="Up to 10 MB (JPG, PNG, WEBP, GIF, SVG)" />
         </Row>
         <Row>
           <Field name="address_line_1" label="Club address" />

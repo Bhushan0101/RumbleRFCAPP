@@ -52,7 +52,7 @@ export function PortraitForm({ initialUrl }: { initialUrl: string }) {
       <p className="text-xs text-muted">
         {fileName
           ? `Selected: ${fileName}`
-          : "JPG, PNG, WEBP or GIF — up to 5 MB. Tap to open camera on mobile."}
+          : "JPG, PNG, WEBP or GIF — up to 10 MB. Tap to open camera on mobile."}
       </p>
 
       {state.message && (

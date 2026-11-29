@@ -59,7 +59,7 @@ const onboardingSchema = z.object({
 });
 
 const ALLOWED_LOGO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"];
-const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+const MAX_LOGO_BYTES = 10 * 1024 * 1024;
 
 export async function submitOnboarding(
   _prev: FormState,
@@ -94,7 +94,7 @@ export async function submitOnboarding(
       return { ok: false, message: "Logo must be JPG, PNG, WEBP, GIF or SVG." };
     }
     if (logoFile.size > MAX_LOGO_BYTES) {
-      return { ok: false, message: "Logo is larger than 5 MB." };
+      return { ok: false, message: "Logo is larger than 10 MB." };
     }
     const ext =
       logoFile.type === "image/png"

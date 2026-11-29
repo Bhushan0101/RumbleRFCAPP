@@ -209,7 +209,7 @@ export async function reviewClubJoinRequest(formData: FormData) {
 
 // --------- Club owner uploads / removes a gallery photo -------------------
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PHOTOS_PER_CLUB = 40;
 
 export async function addClubPhoto(
@@ -230,7 +230,7 @@ export async function addClubPhoto(
     return { ok: false, message: "Image must be JPG, PNG, WEBP or GIF." };
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return { ok: false, message: "Image is larger than 5 MB." };
+    return { ok: false, message: "Image is larger than 10 MB." };
   }
 
   const gym = await requireGymForUser(Number(session.user.id));
@@ -339,7 +339,7 @@ export async function updateCoachProfile(
       return { ok: false, message: "Photo must be JPG, PNG, WEBP or GIF." };
     }
     if (photoFile.size > MAX_IMAGE_BYTES) {
-      return { ok: false, message: "Photo is larger than 5 MB." };
+      return { ok: false, message: "Photo is larger than 10 MB." };
     }
     const ext =
       photoFile.type === "image/png"
@@ -645,7 +645,7 @@ export async function updateTimetableImage(
     return { ok: false, message: "Image must be JPG, PNG, WEBP or GIF." };
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return { ok: false, message: "Image is larger than 5 MB." };
+    return { ok: false, message: "Image is larger than 10 MB." };
   }
   const gym = await requireGymForUser(Number(session.user.id));
   requireActiveGym(gym);

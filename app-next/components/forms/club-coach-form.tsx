@@ -74,7 +74,7 @@ export function ClubCoachForm({ initialValues }: { initialValues: CoachInitial }
             />
           </label>
           <p className="text-[11px] text-muted">
-            {fileName ? `Selected: ${fileName}` : "JPG, PNG, WEBP or GIF — up to 5 MB."}
+            {fileName ? `Selected: ${fileName}` : "JPG, PNG, WEBP or GIF — up to 10 MB."}
           </p>
           {initialValues.coachPhotoUrl && (
             <label className="flex items-center gap-2 text-xs text-muted">

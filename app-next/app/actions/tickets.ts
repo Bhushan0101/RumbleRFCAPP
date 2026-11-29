@@ -26,7 +26,7 @@ const ALLOWED_IMAGE_TYPES = [
   "image/webp",
   "image/gif",
 ];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 async function requireSession() {
   const session = await auth();
@@ -40,7 +40,7 @@ async function saveImageIfAny(file: FormDataEntryValue | null) {
     throw new Error("Attachment must be JPG, PNG, WEBP or GIF.");
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    throw new Error("Attachment is larger than 5 MB.");
+    throw new Error("Attachment is larger than 10 MB.");
   }
   const ext =
     file.type === "image/png"

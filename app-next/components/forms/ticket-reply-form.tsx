@@ -60,7 +60,7 @@ export function TicketReplyForm({
       </label>
       <label className="block">
         <span className="font-display text-[10px] tracking-wider text-gold uppercase block mb-1">
-          Attach screenshot (optional, max 5 MB)
+          Attach screenshot (optional, max 10 MB)
         </span>
         <input
           type="file"

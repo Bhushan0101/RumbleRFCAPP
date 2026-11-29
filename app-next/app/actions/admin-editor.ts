@@ -28,7 +28,7 @@ async function requireRankingAccess() {
 const MARTIAL_ART_IDS = MARTIAL_ARTS.map((m) => m.id) as [string, ...string[]];
 const GENDER_IDS = ["", "male", "female"] as const;
 const ALLOWED_PORTRAIT_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
+const MAX_PORTRAIT_BYTES = 10 * 1024 * 1024;
 
 const disciplineRowSchema = z.object({
   martial_art: z.enum(MARTIAL_ART_IDS),
@@ -159,7 +159,7 @@ export async function updateFighter(
         return { ok: false, message: "Portrait must be JPG, PNG, WEBP or GIF." };
       }
       if (portrait.size > MAX_PORTRAIT_BYTES) {
-        return { ok: false, message: "Portrait is larger than 5 MB." };
+        return { ok: false, message: "Portrait is larger than 10 MB." };
       }
       const ext =
         portrait.type === "image/png"
@@ -444,7 +444,7 @@ const eventSchema = z.object({
 });
 
 const ALLOWED_POSTER_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-const MAX_POSTER_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_POSTER_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function saveEvent(formData: FormData) {
   await requireAdmin();
@@ -499,7 +499,7 @@ export async function saveEvent(formData: FormData) {
       throw new Error("Cover photo must be JPG, PNG, WEBP or GIF.");
     }
     if (posterFile.size > MAX_POSTER_BYTES) {
-      throw new Error("Cover photo is larger than 5 MB.");
+      throw new Error("Cover photo is larger than 10 MB.");
     }
     const ext =
       posterFile.type === "image/png"

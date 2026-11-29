@@ -46,7 +46,7 @@ export function ClubTimetableImageForm({ initialUrl }: { initialUrl: string }) {
           />
         </label>
         <p className="text-[11px] text-muted">
-          {fileName || "JPG, PNG, WEBP or GIF — up to 5 MB."}
+          {fileName || "JPG, PNG, WEBP or GIF — up to 10 MB."}
         </p>
         {state.message && (
           <p

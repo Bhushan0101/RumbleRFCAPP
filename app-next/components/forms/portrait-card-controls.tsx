@@ -94,7 +94,7 @@ export function PortraitCardControls({ hasPortrait }: { hasPortrait: boolean }) 
           />
         </label>
         <p className="text-[10px] text-muted">
-          {fileName || "JPG, PNG, WEBP or GIF — up to 5 MB."}
+          {fileName || "JPG, PNG, WEBP or GIF — up to 10 MB."}
         </p>
         {state.message && (
           <p

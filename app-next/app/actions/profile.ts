@@ -69,7 +69,7 @@ export async function updateOwnProfile(
 // ---- Photo file upload ----------------------------------------------------
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function updatePortraitUrl(
   _prev: ProfileState,
@@ -85,7 +85,7 @@ export async function updatePortraitUrl(
     return { ok: false, message: "Image must be JPG, PNG, WEBP or GIF." };
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return { ok: false, message: "Image is larger than 5 MB." };
+    return { ok: false, message: "Image is larger than 10 MB." };
   }
   const profile = await prisma.fighterProfile.findFirst({
     where: { userId: session.user.id },
@@ -165,7 +165,7 @@ export async function addFighterPhoto(
     return { ok: false, message: "Image must be JPG, PNG, WEBP or GIF." };
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return { ok: false, message: "Image is larger than 5 MB." };
+    return { ok: false, message: "Image is larger than 10 MB." };
   }
   const profile = await prisma.fighterProfile.findFirst({
     where: { userId: session.user.id },

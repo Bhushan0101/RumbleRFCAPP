@@ -152,7 +152,7 @@ export default async function AdminEventsPage() {
             </label>
             <label className="block md:col-span-3">
               <span className="font-display text-[10px] tracking-wider text-gold uppercase block mb-1">
-                Cover photo (optional, 5 MB max)
+                Cover photo (optional, 10 MB max)
               </span>
               <input
                 type="file"

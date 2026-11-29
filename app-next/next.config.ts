@@ -17,8 +17,11 @@ const nextConfig: NextConfig = {
         "wucoireland.ie",
         "www.wucoireland.ie",
       ],
-      // Fighter profile photos can be up to 5 MB.
-      bodySizeLimit: "5mb",
+      // Uploads advertise a 10 MB max per file. Multipart encoding inflates
+      // the wire body by ~33% plus form-field overhead, so the server limit
+      // sits comfortably above that. Per-upload action still validates file
+      // size and returns a readable error.
+      bodySizeLimit: "20mb",
     },
   },
   turbopack: {

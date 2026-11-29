@@ -107,7 +107,7 @@ export function ClubGalleryForm({
         <p className="text-xs text-muted">
           {fileName
             ? `Selected: ${fileName}`
-            : "JPG, PNG, WEBP or GIF — up to 5 MB each. Up to 40 photos."}
+            : "JPG, PNG, WEBP or GIF — up to 10 MB each. Up to 40 photos."}
         </p>
         <label className="block">
           <span className="font-display text-[10px] tracking-wider text-gold uppercase">
