@@ -5,7 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { TicketThread } from "@/components/site/ticket-thread";
-import { TicketReplyForm } from "@/components/forms/ticket-reply-form";
+import {
+  TicketReplyForm,
+  TicketStatusControl,
+} from "@/components/forms/ticket-reply-form";
 import {
   TICKET_CATEGORY_LABEL,
   type TicketCategory,
@@ -85,11 +88,17 @@ export default async function AdminTicketDetailPage({
               createdAt: m.createdAt,
             })),
           }}
+          statusControl={
+            <TicketStatusControl
+              ticketId={ticket.id}
+              status={ticket.status as TicketStatus}
+              role="admin"
+            />
+          }
         />
         <TicketReplyForm
           ticketId={ticket.id}
-          status={ticket.status as TicketStatus}
-          canSetProcessing={true}
+          disabled={ticket.status === "closed"}
         />
       </Container>
     </>

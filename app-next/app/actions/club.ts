@@ -252,12 +252,13 @@ export async function addClubPhoto(
           : "jpg";
   const name = `${gym.id}-${Date.now()}.${ext}`;
   const { mkdir, writeFile } = await import("node:fs/promises");
+  const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
   const { join } = await import("node:path");
-  const dir = join(process.cwd(), "public", "uploads", "club-photos");
+  const dir = uploadsDirFor("club-photos");
   await mkdir(dir, { recursive: true });
   const buf = Buffer.from(await file.arrayBuffer());
   await writeFile(join(dir, name), buf);
-  const publicPath = `/uploads/club-photos/${name}`;
+  const publicPath = uploadsPublicUrl("club-photos", name);
 
   await prisma.clubPhoto.create({
     data: { gymId: gym.id, url: publicPath, caption },
@@ -350,12 +351,13 @@ export async function updateCoachProfile(
             : "jpg";
     const name = `coach-${gym.id}-${Date.now()}.${ext}`;
     const { mkdir, writeFile } = await import("node:fs/promises");
+    const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
     const { join } = await import("node:path");
-    const dir = join(process.cwd(), "public", "uploads", "coaches");
+    const dir = uploadsDirFor("coaches");
     await mkdir(dir, { recursive: true });
     const buf = Buffer.from(await photoFile.arrayBuffer());
     await writeFile(join(dir, name), buf);
-    photoUrlPatch = { coachPhotoUrl: `/uploads/coaches/${name}` };
+    photoUrlPatch = { coachPhotoUrl: uploadsPublicUrl("coaches", name) };
   }
 
   await prisma.gym.update({
@@ -658,12 +660,13 @@ export async function updateTimetableImage(
           : "jpg";
   const name = `timetable-${gym.id}-${Date.now()}.${ext}`;
   const { mkdir, writeFile } = await import("node:fs/promises");
+  const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
   const { join } = await import("node:path");
-  const dir = join(process.cwd(), "public", "uploads", "timetables");
+  const dir = uploadsDirFor("timetables");
   await mkdir(dir, { recursive: true });
   const buf = Buffer.from(await file.arrayBuffer());
   await writeFile(join(dir, name), buf);
-  const publicPath = `/uploads/timetables/${name}`;
+  const publicPath = uploadsPublicUrl("timetables", name);
 
   await prisma.gym.update({
     where: { id: gym.id },

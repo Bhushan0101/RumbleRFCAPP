@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { TICKET_CATEGORY_LABEL, TICKET_STATUS_LABEL } from "@/lib/tickets";
 import type { TicketCategory, TicketStatus } from "@/lib/tickets";
 
@@ -25,7 +26,16 @@ export type TicketThreadData = {
   messages: TicketThreadMessage[];
 };
 
-export function TicketThread({ ticket }: { ticket: TicketThreadData }) {
+export function TicketThread({
+  ticket,
+  statusControl,
+}: {
+  ticket: TicketThreadData;
+  /** Optional slot shown at the top of the metadata panel; typically the
+   *  TicketStatusControl so both admin and fighter get the status action
+   *  without scrolling to the bottom. */
+  statusControl?: React.ReactNode;
+}) {
   const statusLabel =
     TICKET_STATUS_LABEL[ticket.status as TicketStatus] ?? ticket.status;
   const categoryLabel =
@@ -33,7 +43,7 @@ export function TicketThread({ ticket }: { ticket: TicketThreadData }) {
   return (
     <div className="space-y-4">
       {/* Metadata panel */}
-      <div className="bg-surface border border-border rounded-lg p-4">
+      <div className="bg-surface border border-border rounded-lg p-4 space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-display text-[10px] tracking-wider text-gold uppercase">
             {categoryLabel}
@@ -42,13 +52,18 @@ export function TicketThread({ ticket }: { ticket: TicketThreadData }) {
             {ticket.subject}
           </h2>
         </div>
-        <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
-          <div>
-            <dt className="font-display text-[10px] tracking-wider text-gold uppercase">
-              Status
-            </dt>
-            <dd className="text-white">{statusLabel}</dd>
-          </div>
+
+        {statusControl && <div>{statusControl}</div>}
+
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
+          {!statusControl && (
+            <div>
+              <dt className="font-display text-[10px] tracking-wider text-gold uppercase">
+                Status
+              </dt>
+              <dd className="text-white">{statusLabel}</dd>
+            </div>
+          )}
           <div>
             <dt className="font-display text-[10px] tracking-wider text-gold uppercase">
               Opened by

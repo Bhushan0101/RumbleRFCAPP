@@ -14,12 +14,18 @@ export const TICKET_CATEGORY_LABEL: Record<TicketCategory, string> = {
   other: "Other",
 };
 
-export const TICKET_STATUSES = ["open", "processing", "closed"] as const;
+export const TICKET_STATUSES = [
+  "open",
+  "processing",
+  "pending_close",
+  "closed",
+] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 export const TICKET_STATUS_LABEL: Record<TicketStatus, string> = {
   open: "Open",
   processing: "Processing",
+  pending_close: "Awaiting your confirmation",
   closed: "Closed",
 };
 

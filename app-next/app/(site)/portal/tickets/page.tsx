@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 const STATUS_BADGE: Record<TicketStatus, string> = {
   open: "bg-gold/20 text-gold border border-gold/40",
   processing: "bg-orange-500/20 text-orange-200 border border-orange-400/40",
+  pending_close: "bg-emerald/20 text-emerald-200 border border-emerald/40",
   closed: "bg-border text-muted",
 };
 

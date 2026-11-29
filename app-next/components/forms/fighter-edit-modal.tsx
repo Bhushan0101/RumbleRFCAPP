@@ -1,8 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { updateFighter } from "@/app/actions/admin-editor";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
+import {
+  updateFighter,
+  type UpdateFighterState,
+} from "@/app/actions/admin-editor";
 import { AdminMartialArtClassFields } from "@/components/forms/admin-martial-art-class-fields";
+
+const initialState: UpdateFighterState = { ok: false, message: "" };
 
 export type FighterEditInitial = {
   athleteId: number;
@@ -51,6 +58,10 @@ export function FighterEditModal({
   coaches: CoachOption[];
 }) {
   const [open, setOpen] = React.useState(false);
+  const [state, action, pending] = useActionState(updateFighter, initialState);
+  // Remount the form whenever the fighter row re-renders with fresh data (post
+  // revalidate), so defaultValue inputs pick up the new values on reopen.
+  const formKey = `${fighter.athleteId}:${fighter.athlete.name}:${fighter.athlete.dateOfBirth}:${fighter.athlete.declaredWins}:${fighter.athlete.declaredLosses}:${fighter.athlete.declaredDraws}:${fighter.approvalStatus}`;
 
   // Close on Escape.
   React.useEffect(() => {
@@ -60,6 +71,16 @@ export function FighterEditModal({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // Lock body scroll while the modal is open so the backdrop can't slide away.
+  React.useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
   }, [open]);
 
   return (
@@ -79,7 +100,7 @@ export function FighterEditModal({
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
-          <div className="bg-surface border border-gold/40 rounded-2xl w-full max-w-6xl max-h-[92vh] flex flex-col">
+          <div className="bg-surface border border-gold/40 rounded-2xl w-full max-w-3xl max-h-[88vh] flex flex-col shadow-2xl">
             <div className="flex items-start justify-between px-5 py-4 border-b border-border bg-surface rounded-t-2xl">
               <div>
                 <p className="font-display text-[10px] tracking-wider text-gold uppercase">
@@ -99,18 +120,20 @@ export function FighterEditModal({
               </button>
             </div>
 
-            <form
-              action={updateFighter}
-              className="flex-1 overflow-y-auto p-5"
-              id="fighter-edit-form"
-            >
+            <div className="flex-1 relative overflow-hidden flex flex-col">
+              <form
+                key={formKey}
+                action={action}
+                className="flex-1 overflow-y-auto p-5"
+                id="fighter-edit-form"
+              >
               <input
                 type="hidden"
                 name="athlete_id"
                 value={fighter.athleteId}
               />
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-4">
+              <div className="space-y-4">
                 {/* Decision */}
                 <Fieldset legend="Decision">
                   <Row>
@@ -301,22 +324,65 @@ export function FighterEditModal({
                 </div>
               </div>
             </form>
+              {pending && (
+                <div
+                  className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-10"
+                  aria-live="polite"
+                  aria-busy="true"
+                >
+                  <div className="flex flex-col items-center gap-3 bg-surface border border-gold/40 rounded-xl px-6 py-5">
+                    <svg
+                      className="size-8 animate-spin text-gold"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                        className="opacity-25"
+                      />
+                      <path
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                        className="opacity-75"
+                      />
+                    </svg>
+                    <p className="font-display text-xs tracking-wider text-gold uppercase">
+                      Updating…
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
 
-            <div className="flex items-center justify-end gap-3 px-5 py-3 border-t border-border bg-surface rounded-b-2xl">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="border border-border text-white px-4 py-2 font-display text-xs tracking-wider hover:border-gold rounded-full"
+            <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-border bg-surface rounded-b-2xl">
+              <p
+                className={`text-xs min-h-[1rem] ${
+                  state.ok
+                    ? "text-emerald-300"
+                    : state.message
+                      ? "text-red-300"
+                      : "text-muted"
+                }`}
+                role="status"
+                aria-live="polite"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                form="fighter-edit-form"
-                className="bg-emerald text-white px-4 py-2 font-display text-xs tracking-wider hover:bg-emerald-hi rounded-full"
-              >
-                Save changes →
-              </button>
+                {state.message}
+              </p>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="border border-border text-white px-4 py-2 font-display text-xs tracking-wider hover:border-gold rounded-full"
+                >
+                  Cancel
+                </button>
+                <SaveButton />
+              </div>
             </div>
           </div>
         </div>
@@ -380,8 +446,49 @@ function Input({
         name={name}
         type={type}
         defaultValue={defaultValue}
+        onFocus={
+          type === "number"
+            ? (e) => e.currentTarget.select()
+            : undefined
+        }
         className="w-full mt-1 px-3 py-2 bg-bg border border-border text-white text-sm"
       />
     </Field>
+  );
+}
+
+function SaveButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      form="fighter-edit-form"
+      disabled={pending}
+      className="bg-emerald text-white px-4 py-2 font-display text-xs tracking-wider hover:bg-emerald-hi rounded-full disabled:opacity-70 inline-flex items-center gap-2"
+    >
+      {pending && (
+        <svg
+          className="size-3 animate-spin"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            strokeWidth="4"
+            className="opacity-25"
+          />
+          <path
+            fill="currentColor"
+            d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+            className="opacity-75"
+          />
+        </svg>
+      )}
+      {pending ? "Saving…" : "Save changes →"}
+    </button>
   );
 }

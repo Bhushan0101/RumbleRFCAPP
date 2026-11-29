@@ -105,12 +105,13 @@ export async function updatePortraitUrl(
   const name = `${profile.athleteId}-${Date.now()}.${ext}`;
 
   const { mkdir, writeFile } = await import("node:fs/promises");
+  const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
   const { join } = await import("node:path");
-  const dir = join(process.cwd(), "public", "uploads", "fighters");
+  const dir = uploadsDirFor("fighters");
   await mkdir(dir, { recursive: true });
   const buf = Buffer.from(await file.arrayBuffer());
   await writeFile(join(dir, name), buf);
-  const publicPath = `/uploads/fighters/${name}`;
+  const publicPath = uploadsPublicUrl("fighters", name);
 
   await prisma.athlete.update({
     where: { id: profile.athleteId },
@@ -192,12 +193,13 @@ export async function addFighterPhoto(
   const name = `${profile.athleteId}-${Date.now()}.${ext}`;
 
   const { mkdir, writeFile } = await import("node:fs/promises");
+  const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
   const { join } = await import("node:path");
-  const dir = join(process.cwd(), "public", "uploads", "fighter-photos");
+  const dir = uploadsDirFor("fighter-photos");
   await mkdir(dir, { recursive: true });
   const buf = Buffer.from(await file.arrayBuffer());
   await writeFile(join(dir, name), buf);
-  const publicPath = `/uploads/fighter-photos/${name}`;
+  const publicPath = uploadsPublicUrl("fighter-photos", name);
 
   await prisma.fighterPhoto.create({
     data: {

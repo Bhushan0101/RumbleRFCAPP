@@ -142,121 +142,134 @@ const fighterEditSchema = z
     }
   });
 
-export async function updateFighter(formData: FormData) {
-  const admin = await requireAdmin();
-  // Handle the portrait file separately so Object.fromEntries doesn't coerce
-  // it to "[object File]". Mirrors updatePortraitUrl in app/actions/profile.ts.
-  const portrait = formData.get("portrait");
-  let portraitPublicPath: string | null = null;
-  if (portrait && typeof portrait !== "string" && portrait.size > 0) {
-    if (!ALLOWED_PORTRAIT_TYPES.includes(portrait.type)) {
-      throw new Error("Portrait must be JPG, PNG, WEBP or GIF.");
+export type UpdateFighterState = { ok: boolean; message: string };
+
+export async function updateFighter(
+  _prev: UpdateFighterState,
+  formData: FormData,
+): Promise<UpdateFighterState> {
+  try {
+    const admin = await requireAdmin();
+    // Handle the portrait file separately so Object.fromEntries doesn't coerce
+    // it to "[object File]". Mirrors updatePortraitUrl in app/actions/profile.ts.
+    const portrait = formData.get("portrait");
+    let portraitPublicPath: string | null = null;
+    if (portrait && typeof portrait !== "string" && portrait.size > 0) {
+      if (!ALLOWED_PORTRAIT_TYPES.includes(portrait.type)) {
+        return { ok: false, message: "Portrait must be JPG, PNG, WEBP or GIF." };
+      }
+      if (portrait.size > MAX_PORTRAIT_BYTES) {
+        return { ok: false, message: "Portrait is larger than 5 MB." };
+      }
+      const ext =
+        portrait.type === "image/png"
+          ? "png"
+          : portrait.type === "image/webp"
+            ? "webp"
+            : portrait.type === "image/gif"
+              ? "gif"
+              : "jpg";
+      const athleteIdRaw = Number(formData.get("athlete_id"));
+      const name = `${athleteIdRaw}-${Date.now()}.${ext}`;
+      const { mkdir, writeFile } = await import("node:fs/promises");
+      const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
+      const { join } = await import("node:path");
+      const dir = uploadsDirFor("fighters");
+      await mkdir(dir, { recursive: true });
+      const buf = Buffer.from(await portrait.arrayBuffer());
+      await writeFile(join(dir, name), buf);
+      portraitPublicPath = uploadsPublicUrl("fighters", name);
     }
-    if (portrait.size > MAX_PORTRAIT_BYTES) {
-      throw new Error("Portrait is larger than 5 MB.");
-    }
-    const ext =
-      portrait.type === "image/png"
-        ? "png"
-        : portrait.type === "image/webp"
-          ? "webp"
-          : portrait.type === "image/gif"
-            ? "gif"
-            : "jpg";
-    const athleteIdRaw = Number(formData.get("athlete_id"));
-    const name = `${athleteIdRaw}-${Date.now()}.${ext}`;
-    const { mkdir, writeFile } = await import("node:fs/promises");
-    const { join } = await import("node:path");
-    const dir = join(process.cwd(), "public", "uploads", "fighters");
-    await mkdir(dir, { recursive: true });
-    const buf = Buffer.from(await portrait.arrayBuffer());
-    await writeFile(join(dir, name), buf);
-    portraitPublicPath = `/uploads/fighters/${name}`;
-  }
-  // Strip the File entry so zod's Object.fromEntries pass doesn't trip over it.
-  formData.delete("portrait");
-  const parsed = fighterEditSchema.parse(Object.fromEntries(formData));
-  const primary = parsed.disciplines.find((r) => r.is_primary) ?? parsed.disciplines[0];
-  await prisma.$transaction(async (tx) => {
-    await tx.athlete.update({
-      where: { id: parsed.athlete_id },
-      data: {
-        name: parsed.name,
-        nickname: parsed.nickname,
-        gender: parsed.gender,
-        martialArt: primary?.martial_art ?? "",
-        classCode: primary?.class_code || null,
-        division: parsed.division,
-        country: parsed.country,
-        biography: parsed.biography,
-        dateOfBirth: parsed.date_of_birth,
-        instagramHandle: parsed.instagram_handle,
-        facebookUrl: parsed.facebook_url,
-        tiktokHandle: parsed.tiktok_handle,
-        wins: primary?.wins ?? 0,
-        losses: primary?.losses ?? 0,
-        draws: primary?.draws ?? 0,
-        declaredWins: parsed.declared_wins,
-        declaredLosses: parsed.declared_losses,
-        declaredDraws: parsed.declared_draws,
-        ...(portraitPublicPath ? { portraitUrl: portraitPublicPath } : {}),
-      },
-    });
-    await tx.fighterProfile.update({
-      where: { athleteId: parsed.athlete_id },
-      data: {
-        ...(parsed.approval_status
-          ? {
-              approvalStatus: parsed.approval_status,
-              reviewedById: Number(admin.id),
-              reviewedAt: new Date(),
-            }
-          : {}),
-        reviewNote: parsed.review_note,
-        hasInjuries: parsed.has_injuries,
-        injuriesDetails: parsed.injuries_details,
-        gymId: parsed.gym_id === "" ? null : (parsed.gym_id as number),
-        coachId: parsed.coach_id === "" ? null : (parsed.coach_id as number),
-      },
-    });
-    await tx.athleteDiscipline.deleteMany({ where: { athleteId: parsed.athlete_id } });
-    if (parsed.disciplines.length > 0) {
-      await tx.athleteDiscipline.createMany({
-        data: parsed.disciplines.map((r) => ({
+    // Strip the File entry so zod's Object.fromEntries pass doesn't trip over it.
+    formData.delete("portrait");
+    const parsed = fighterEditSchema.parse(Object.fromEntries(formData));
+    const primary = parsed.disciplines.find((r) => r.is_primary) ?? parsed.disciplines[0];
+    await prisma.$transaction(async (tx) => {
+      await tx.athlete.update({
+        where: { id: parsed.athlete_id },
+        data: {
+          name: parsed.name,
+          nickname: parsed.nickname,
+          gender: parsed.gender,
+          martialArt: primary?.martial_art ?? "",
+          classCode: primary?.class_code || null,
+          division: parsed.division,
+          country: parsed.country,
+          biography: parsed.biography,
+          dateOfBirth: parsed.date_of_birth,
+          instagramHandle: parsed.instagram_handle,
+          facebookUrl: parsed.facebook_url,
+          tiktokHandle: parsed.tiktok_handle,
+          wins: primary?.wins ?? 0,
+          losses: primary?.losses ?? 0,
+          draws: primary?.draws ?? 0,
+          declaredWins: parsed.declared_wins,
+          declaredLosses: parsed.declared_losses,
+          declaredDraws: parsed.declared_draws,
+          ...(portraitPublicPath ? { portraitUrl: portraitPublicPath } : {}),
+        },
+      });
+      await tx.fighterProfile.update({
+        where: { athleteId: parsed.athlete_id },
+        data: {
+          ...(parsed.approval_status
+            ? {
+                approvalStatus: parsed.approval_status,
+                reviewedById: Number(admin.id),
+                reviewedAt: new Date(),
+              }
+            : {}),
+          reviewNote: parsed.review_note,
+          hasInjuries: parsed.has_injuries,
+          injuriesDetails: parsed.injuries_details,
+          gymId: parsed.gym_id === "" ? null : (parsed.gym_id as number),
+          coachId: parsed.coach_id === "" ? null : (parsed.coach_id as number),
+        },
+      });
+      await tx.athleteDiscipline.deleteMany({ where: { athleteId: parsed.athlete_id } });
+      if (parsed.disciplines.length > 0) {
+        await tx.athleteDiscipline.createMany({
+          data: parsed.disciplines.map((r) => ({
+            athleteId: parsed.athlete_id,
+            martialArt: r.martial_art,
+            classCode: r.class_code || null,
+            wins: r.wins ?? 0,
+            losses: r.losses ?? 0,
+            draws: r.draws ?? 0,
+            isPrimary: r.is_primary ? 1 : 0,
+          })),
+        });
+      }
+      await tx.applicationAudit.create({
+        data: {
           athleteId: parsed.athlete_id,
-          martialArt: r.martial_art,
-          classCode: r.class_code || null,
-          wins: r.wins ?? 0,
-          losses: r.losses ?? 0,
-          draws: r.draws ?? 0,
-          isPrimary: r.is_primary ? 1 : 0,
-        })),
+          actorId: Number(admin.id),
+          action: "profile_updated",
+          note: `by admin: ${admin.name}`,
+        },
       });
-    }
-    await tx.applicationAudit.create({
-      data: {
-        athleteId: parsed.athlete_id,
-        actorId: Number(admin.id),
-        action: "profile_updated",
-        note: `by admin: ${admin.name}`,
-      },
-    });
-    // Keep the linked portal user name in sync if any.
-    const profile = await tx.fighterProfile.findUnique({
-      where: { athleteId: parsed.athlete_id },
-      select: { userId: true },
-    });
-    if (profile?.userId) {
-      await tx.portalUser.update({
-        where: { id: profile.userId },
-        data: { name: parsed.name },
+      // Keep the linked portal user name in sync if any.
+      const profile = await tx.fighterProfile.findUnique({
+        where: { athleteId: parsed.athlete_id },
+        select: { userId: true },
       });
-    }
-  });
-  revalidatePath("/portal/admin/fighters");
-  revalidatePath(`/fighters/${parsed.athlete_id}`);
-  revalidatePath("/passport");
-  revalidatePath("/");
+      if (profile?.userId) {
+        await tx.portalUser.update({
+          where: { id: profile.userId },
+          data: { name: parsed.name },
+        });
+      }
+    });
+    revalidatePath("/portal/admin/fighters");
+    revalidatePath(`/fighters/${parsed.athlete_id}`);
+    revalidatePath("/passport");
+    revalidatePath("/");
+    return { ok: true, message: "Changes saved." };
+  } catch (e) {
+    const message =
+      e instanceof Error ? e.message : "Something went wrong saving the fighter.";
+    return { ok: false, message };
+  }
 }
 
 // -------- Rankings -------------------------------------------------------
@@ -498,12 +511,13 @@ export async function saveEvent(formData: FormData) {
             : "jpg";
     const name = `${eventId}-${Date.now()}.${ext}`;
     const { mkdir, writeFile } = await import("node:fs/promises");
+    const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
     const { join } = await import("node:path");
-    const dir = join(process.cwd(), "public", "uploads", "events");
+    const dir = uploadsDirFor("events");
     await mkdir(dir, { recursive: true });
     const buf = Buffer.from(await posterFile.arrayBuffer());
     await writeFile(join(dir, name), buf);
-    posterUrl = `/uploads/events/${name}`;
+    posterUrl = uploadsPublicUrl("events", name);
     await prisma.event.update({
       where: { id: eventId },
       data: { posterUrl },

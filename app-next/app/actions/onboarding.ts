@@ -109,12 +109,13 @@ export async function submitOnboarding(
     const safeName = slugify(d.name);
     const name = `${safeName}-${Date.now()}.${ext}`;
     const { mkdir, writeFile } = await import("node:fs/promises");
+    const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
     const { join } = await import("node:path");
-    const dir = join(process.cwd(), "public", "uploads", "gyms");
+    const dir = uploadsDirFor("gyms");
     await mkdir(dir, { recursive: true });
     const buf = Buffer.from(await logoFile.arrayBuffer());
     await writeFile(join(dir, name), buf);
-    logoUrl = `/uploads/gyms/${name}`;
+    logoUrl = uploadsPublicUrl("gyms", name);
   }
 
   // Build a unique slug.

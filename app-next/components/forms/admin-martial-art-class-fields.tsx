@@ -186,9 +186,12 @@ export function AdminMartialArtClassFields({
                           type="number"
                           min={0}
                           max={999}
-                          value={rows[m.id][k]}
+                          value={String(rows[m.id][k])}
+                          onFocus={(e) => e.currentTarget.select()}
                           onChange={(e) => {
-                            const n = Number(e.target.value);
+                            // Strip leading zeros so the field never displays "07".
+                            const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                            const n = raw === "" ? 0 : Number(raw);
                             update(m.id, k, Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
                           }}
                           className="w-full px-2 py-1 bg-bg border border-border text-white text-xs"

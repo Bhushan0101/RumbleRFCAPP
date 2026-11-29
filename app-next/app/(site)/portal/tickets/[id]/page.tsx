@@ -5,7 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { TicketThread } from "@/components/site/ticket-thread";
-import { TicketReplyForm } from "@/components/forms/ticket-reply-form";
+import {
+  TicketReplyForm,
+  TicketStatusControl,
+} from "@/components/forms/ticket-reply-form";
 import { TICKET_CATEGORY_LABEL, type TicketCategory, type TicketStatus } from "@/lib/tickets";
 
 export const dynamic = "force-dynamic";
@@ -82,11 +85,17 @@ export default async function FighterTicketDetailPage({
               createdAt: m.createdAt,
             })),
           }}
+          statusControl={
+            <TicketStatusControl
+              ticketId={ticket.id}
+              status={ticket.status as TicketStatus}
+              role="fighter"
+            />
+          }
         />
         <TicketReplyForm
           ticketId={ticket.id}
-          status={ticket.status as TicketStatus}
-          canSetProcessing={false}
+          disabled={ticket.status === "closed"}
         />
       </Container>
     </>

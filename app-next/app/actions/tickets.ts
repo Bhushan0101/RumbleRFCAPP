@@ -52,12 +52,13 @@ async function saveImageIfAny(file: FormDataEntryValue | null) {
           : "jpg";
   const name = `ticket-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { mkdir, writeFile } = await import("node:fs/promises");
+  const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
   const { join } = await import("node:path");
-  const dir = join(process.cwd(), "public", "uploads", "tickets");
+  const dir = uploadsDirFor("tickets");
   await mkdir(dir, { recursive: true });
   const buf = Buffer.from(await file.arrayBuffer());
   await writeFile(join(dir, name), buf);
-  return `/uploads/tickets/${name}`;
+  return uploadsPublicUrl("tickets", name);
 }
 
 async function notifyAdmins(
@@ -261,23 +262,54 @@ export async function updateTicketStatus(
     return { ok: false, message: "Not allowed." };
   }
 
-  // Fighters can only move between open and closed (close their own ticket or
-  // reopen it). Admins can set any of open/processing/closed.
-  const next = parsed.data.status as TicketStatus;
-  if (!isAdmin && next === "processing") {
-    return {
-      ok: false,
-      message: "Only an admin can mark a ticket as processing.",
-    };
+  const requested = parsed.data.status as TicketStatus;
+  const currentStatus = ticket.status as TicketStatus;
+
+  // Admin cannot jump a ticket straight to "closed" — must go via
+  // pending_close so the fighter confirms. The dropdown offers "closed" as
+  // the user-friendly option; we coerce it here.
+  let next: TicketStatus = requested;
+  if (isAdmin && requested === "closed" && currentStatus !== "pending_close") {
+    next = "pending_close";
   }
 
-  if (ticket.status === next) {
+  // Fighter permissions:
+  //   - cannot set 'processing' (admin-only)
+  //   - cannot set 'pending_close' directly (admin triggers that)
+  //   - from pending_close → can set 'closed' (confirm) or 'open' (reopen)
+  //   - from any other state → can set 'closed' (self-close) or 'open'
+  if (!isAdmin) {
+    if (requested === "processing" || requested === "pending_close") {
+      return {
+        ok: false,
+        message: "This status can only be set by a W.U.C.O admin.",
+      };
+    }
+  }
+
+  if (currentStatus === next) {
     return { ok: true, message: "No change — already in that state." };
   }
 
   const now = new Date();
-  const fromLabel = TICKET_STATUS_LABEL[ticket.status as TicketStatus] ?? ticket.status;
+  const fromLabel = TICKET_STATUS_LABEL[currentStatus] ?? currentStatus;
   const toLabel = TICKET_STATUS_LABEL[next];
+
+  // Build the trail body. Make the two-step close readable.
+  const actorLabel = isAdmin ? `${user.name} (W.U.C.O)` : user.name;
+  let trailBody: string;
+  if (next === "pending_close") {
+    trailBody = `${actorLabel} marked this ticket as resolved and is waiting for ${ticket.user.name} to confirm the close.`;
+  } else if (next === "closed" && currentStatus === "pending_close") {
+    trailBody = `${actorLabel} confirmed the close. Ticket closed.`;
+  } else if (next === "open" && currentStatus === "pending_close") {
+    trailBody = `${actorLabel} reopened the ticket (did not confirm close).`;
+  } else if (next === "open" && currentStatus === "closed") {
+    trailBody = `${actorLabel} reopened the ticket.`;
+  } else {
+    trailBody = `${actorLabel} changed status: ${fromLabel} → ${toLabel}`;
+  }
+
   await prisma.$transaction([
     prisma.supportTicket.update({
       where: { id: ticket.id },
@@ -294,24 +326,38 @@ export async function updateTicketStatus(
       data: {
         ticketId: ticket.id,
         authorId: Number(user.id),
-        body: `${user.name} changed status: ${fromLabel} → ${toLabel}`,
+        body: trailBody,
         kind: "status_change",
       },
     }),
   ]);
+
+  // In-app notification to the fighter on admin-initiated status changes so
+  // the bell pops — body matches the trail text above.
+  if (isAdmin && !isOwner) {
+    await prisma.notification.create({
+      data: {
+        userId: ticket.userId,
+        kind: "support_ticket_status",
+        title: `Ticket #${ticket.id} — ${toLabel}`,
+        body: trailBody,
+        link: `/portal/tickets/${ticket.id}`,
+      },
+    });
+  }
 
   const subject = `Ticket #${ticket.id} — status changed to ${toLabel}`;
   if (isAdmin) {
     await notifyFighter(
       ticket.user.email,
       subject,
-      `Your ticket "${ticket.subject}" is now ${toLabel}.\n\nView: ${SITE_URL}/portal/tickets/${ticket.id}`,
+      `${trailBody}\n\nView: ${SITE_URL}/portal/tickets/${ticket.id}`,
       "support_ticket_status",
     );
   } else {
     await notifyAdmins(
       `${subject} by ${user.name}`,
-      `${user.name} <${user.email}> changed ticket #${ticket.id} ("${ticket.subject}") to ${toLabel}.\n\nOpen: ${SITE_URL}/portal/admin/tickets/${ticket.id}`,
+      `${trailBody}\n\nOpen: ${SITE_URL}/portal/admin/tickets/${ticket.id}`,
       "support_ticket_status",
     );
   }
