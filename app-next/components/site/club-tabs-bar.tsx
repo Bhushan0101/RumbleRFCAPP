@@ -10,6 +10,7 @@ const TABS = [
   { href: "/portal/club/gallery", label: "Gallery" },
   { href: "/portal/club/classes", label: "Classes & Bookings" },
   { href: "/portal/club/fighters", label: "Fighters" },
+  { href: "/portal/tickets", label: "Support" },
 ];
 
 export function ClubTabsBar() {

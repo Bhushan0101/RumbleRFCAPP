@@ -13,6 +13,7 @@ import {
   UserCog,
   Settings,
   Mail,
+  LifeBuoy,
 } from "lucide-react";
 
 export const metadata = { title: "Club portal" };
@@ -59,6 +60,13 @@ export default async function ClubOverviewPage() {
 
   const upcomingBookings = await prisma.classBooking.count({
     where: { class: { gymId: gym.id } },
+  });
+
+  const openTickets = await prisma.supportTicket.count({
+    where: {
+      userId: Number(session.user.id),
+      status: { in: ["open", "processing", "pending_close"] },
+    },
   });
 
   return (
@@ -131,6 +139,17 @@ export default async function ClubOverviewPage() {
             desc={`Roster, invites, raise event interest (${gym.fighters.length}).`}
             icon={<Users className="size-5" />}
           />
+          <Tile
+            href="/portal/tickets"
+            title="Support tickets"
+            desc={
+              openTickets > 0
+                ? `${openTickets} open with W.U.C.O admin. Reply or create a new one.`
+                : "Open a ticket with the W.U.C.O admin team."
+            }
+            icon={<LifeBuoy className="size-5" />}
+            accent={openTickets > 0}
+          />
           {gym.slug && (
             <Tile
               href={`/clubs/${gym.slug}`}
@@ -178,18 +197,22 @@ function Tile({
   desc,
   icon,
   external,
+  accent,
 }: {
   href: string;
   title: string;
   desc: string;
   icon: React.ReactNode;
   external?: boolean;
+  accent?: boolean;
 }) {
   return (
     <Link
       href={href}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="block bg-surface border border-border hover:border-gold rounded-2xl p-5 transition-colors"
+      className={`block bg-surface border rounded-2xl p-5 transition-colors hover:border-gold ${
+        accent ? "border-gold" : "border-border"
+      }`}
     >
       <span className="text-gold">{icon}</span>
       <h3 className="font-display text-base text-white tracking-wider mt-3">
