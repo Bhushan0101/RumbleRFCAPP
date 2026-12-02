@@ -64,22 +64,8 @@ export default async function MyProfilePage() {
       })
     : [];
 
-  if (!profile) {
-    return (
-      <>
-        <PageHeader eyebrow="Member" title="My profile">
-          No fighter profile is linked to this account yet.
-        </PageHeader>
-        <Container className="py-10">
-          <Link
-            href="/portal"
-            className="text-xs text-gold font-display tracking-wider"
-          >
-            ← Back to dashboard
-          </Link>
-        </Container>
-      </>
-    );
+  if (!profile || profile.approvalStatus !== "approved") {
+    redirect("/portal/pending");
   }
 
   const isApproved = profile.approvalStatus === "approved";

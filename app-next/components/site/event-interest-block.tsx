@@ -6,6 +6,7 @@ import {
   registerEventInterest,
   respondToBoutOffer,
   respondToClubInterest,
+  withdrawFromBout,
   type EventFlowState,
 } from "@/app/actions/event-flow";
 
@@ -144,7 +145,7 @@ export function EventInterestBlock({
 
   if (status === "accepted") {
     return (
-      <div className="rounded-2xl border border-emerald/60 bg-emerald/10 p-4 md:p-5">
+      <div className="rounded-2xl border border-emerald/60 bg-emerald/10 p-4 md:p-5 space-y-3">
         <p className="font-display text-xs tracking-widest text-emerald uppercase mb-1">
           You&apos;ve accepted
         </p>
@@ -152,6 +153,28 @@ export function EventInterestBlock({
           You&apos;ve accepted the bout offer. Waiting on your opponent to
           accept too — once they do, the bout is confirmed.
         </p>
+        <details className="pt-1">
+          <summary className="cursor-pointer inline-block border border-red-500 text-red-200 px-3 py-1.5 font-display text-xs tracking-wider hover:bg-red-500 hover:text-white rounded">
+            Withdraw
+          </summary>
+          <form action={withdrawFromBout} className="mt-3 space-y-2 max-w-md">
+            <input type="hidden" name="event_id" value={eventId} />
+            <p className="text-xs text-white/80">
+              Pull out of this bout. Your opponent goes back on the
+              interested list and admin is notified.
+            </p>
+            <textarea
+              name="reason"
+              rows={2}
+              maxLength={1000}
+              placeholder="Reason (optional, emailed to admin)"
+              className="w-full px-2 py-1.5 bg-bg border border-border text-white text-xs rounded"
+            />
+            <button className="bg-red-500 text-white px-3 py-1.5 font-display text-xs tracking-wider hover:bg-red-600 rounded">
+              Confirm withdrawal
+            </button>
+          </form>
+        </details>
       </div>
     );
   }

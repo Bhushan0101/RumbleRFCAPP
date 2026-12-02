@@ -8,6 +8,7 @@ import {
   classesForMartialArt,
   martialArtRequiresClass,
 } from "@/lib/martial-arts";
+import { PasswordInput } from "@/components/forms/password-input";
 import { GENDERS, divisionsFor } from "@/lib/divisions";
 import { COUNTRIES } from "@/lib/countries";
 
@@ -783,17 +784,29 @@ function Field({
         {label}
         {required && <span className="text-red-400 ml-1">*</span>}
       </span>
-      <input
-        name={name}
-        type={type}
-        required={required}
-        defaultValue={defaultValue}
-        min={min}
-        max={max}
-        minLength={minLength}
-        placeholder={placeholder}
-        className="w-full px-4 py-3 bg-bg border border-border text-white focus:border-gold outline-none rounded-lg"
-      />
+      {type === "password" ? (
+        <PasswordInput
+          name={name}
+          required={required}
+          defaultValue={defaultValue}
+          minLength={minLength}
+          placeholder={placeholder}
+          autoComplete="new-password"
+          className="w-full px-4 py-3 pr-12 bg-bg border border-border text-white focus:border-gold outline-none rounded-lg"
+        />
+      ) : (
+        <input
+          name={name}
+          type={type}
+          required={required}
+          defaultValue={defaultValue}
+          min={min}
+          max={max}
+          minLength={minLength}
+          placeholder={placeholder}
+          className="w-full px-4 py-3 bg-bg border border-border text-white focus:border-gold outline-none rounded-lg"
+        />
+      )}
       {hint && <span className="text-xs text-muted mt-1 block">{hint}</span>}
       {errors && (
         <span className="text-red-400 text-xs mt-1 block">{errors.join(", ")}</span>

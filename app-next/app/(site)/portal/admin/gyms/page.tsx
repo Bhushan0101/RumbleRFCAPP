@@ -10,7 +10,6 @@ import {
   rejectEnquiry,
   approveGymEnquiry,
   requestGymInfo,
-  closeGym,
 } from "@/app/actions/admin";
 
 export const metadata = { title: "Admin · Gyms" };
@@ -29,27 +28,13 @@ export default async function AdminGymsPage() {
   const session = await auth();
   if (session?.user?.role !== "admin") redirect("/portal/sign-in");
 
-  const [enquiries, submittedGyms, activeGyms] = await Promise.all([
-    prisma.gymEnquiry.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { followups: { orderBy: { askedAt: "asc" } } },
-    }),
-    prisma.gym.findMany({
-      where: { status: { in: ["pending_review", "active"] } },
-    }),
-    prisma.gym.findMany({
-      where: { status: "active" },
-      include: {
-        closures: {
-          where: { status: "pending" },
-          orderBy: { createdAt: "desc" },
-          take: 1,
-        },
-        _count: { select: { fighters: true } },
-      },
-      orderBy: { name: "asc" },
-    }),
-  ]);
+  const enquiries = await prisma.gymEnquiry.findMany({
+    orderBy: { createdAt: "desc" },
+    include: { followups: { orderBy: { askedAt: "asc" } } },
+  });
+  const submittedGyms = await prisma.gym.findMany({
+    where: { status: { in: ["pending_review", "active"] } },
+  });
   // Match a submitted onboarding back to its originating enquiry via the
   // contact email captured at onboarding time.
   const gymByEmail = new Map<string, (typeof submittedGyms)[number]>();
@@ -80,51 +65,7 @@ export default async function AdminGymsPage() {
           </Link>
         </div>
 
-        {/* --- Active clubs management (withdraw / force close) ---- */}
-        {activeGyms.length > 0 && (
-          <section className="bg-surface border border-border rounded-xl p-5 mb-6">
-            <h2 className="font-display text-lg text-white tracking-wider mb-3">
-              Active clubs ({activeGyms.length})
-            </h2>
-            <ul className="divide-y divide-border/60">
-              {activeGyms.map((g) => {
-                const pending = g.closures[0];
-                return (
-                  <li key={g.id} className="py-3 space-y-2">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-display text-sm text-white tracking-wider">
-                        {g.name}
-                      </span>
-                      <span className="text-xs text-muted">
-                        {g._count.fighters} fighter{g._count.fighters === 1 ? "" : "s"}
-                      </span>
-                      {pending && (
-                        <span className="text-[10px] font-display tracking-wider px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-200">
-                          WITHDRAWAL REQUESTED
-                        </span>
-                      )}
-                      {g.slug && (
-                        <Link
-                          href={`/clubs/${g.slug}`}
-                          target="_blank"
-                          className="ml-auto text-[11px] text-gold hover:underline"
-                        >
-                          public page ↗
-                        </Link>
-                      )}
-                    </div>
-                    {pending && (
-                      <p className="text-xs text-white/80 border-l-2 border-orange-500 pl-3 whitespace-pre-wrap">
-                        {pending.reason || "(no reason given)"}
-                      </p>
-                    )}
-                    <CloseGymForm gymId={g.id} closureRequestId={pending?.id ?? null} />
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
+        {/* --- Active clubs are managed on /portal/admin/clubs --- */}
 
         {enquiries.length === 0 ? (
           <EmptyState
@@ -438,61 +379,6 @@ function RejectForm({ enquiryId }: { enquiryId: number }) {
         </label>
         <button className="border border-red-500 text-red-200 px-4 py-2 font-display text-xs tracking-wider hover:bg-red-500 hover:text-white rounded">
           Confirm rejection
-        </button>
-      </form>
-    </details>
-  );
-}
-
-function CloseGymForm({
-  gymId,
-  closureRequestId,
-}: {
-  gymId: number;
-  closureRequestId: number | null;
-}) {
-  return (
-    <details>
-      <summary className="cursor-pointer inline-block border border-red-500 text-red-200 px-3 py-1.5 font-display text-xs tracking-wider hover:bg-red-500 hover:text-white rounded">
-        {closureRequestId ? "Process withdrawal / close club" : "Close this club"}
-      </summary>
-      <form action={closeGym} className="mt-3 space-y-2 max-w-xl">
-        <input type="hidden" name="gym_id" value={gymId} />
-        {closureRequestId && (
-          <input type="hidden" name="closure_request_id" value={closureRequestId} />
-        )}
-        <p className="text-xs text-muted">
-          This unpublishes the club, unlinks every affiliated fighter, and
-          emails the club owner. Cannot be undone from the UI.
-        </p>
-        <label className="flex items-start gap-2 text-xs text-red-200 pt-1">
-          <input
-            type="checkbox"
-            name="delete_owner_login"
-            value="1"
-            defaultChecked
-            className="accent-red-500 mt-0.5"
-          />
-          <span>
-            Also remove the club owner&apos;s login so the email becomes
-            reusable (recommended — unchecked only if the user has other W.U.C.O
-            responsibilities).
-          </span>
-        </label>
-        <label className="block">
-          <span className="font-display text-[10px] tracking-wider text-red-200 uppercase block mb-1">
-            Note to the club (optional)
-          </span>
-          <textarea
-            name="note"
-            rows={2}
-            maxLength={1000}
-            placeholder="E.g. Processed per your withdrawal request on 2026-11-26."
-            className="w-full px-3 py-2.5 bg-bg border border-border text-white text-sm rounded"
-          />
-        </label>
-        <button className="bg-red-500 text-white px-4 py-2 font-display text-xs tracking-wider hover:bg-red-600 rounded">
-          Confirm — close club
         </button>
       </form>
     </details>

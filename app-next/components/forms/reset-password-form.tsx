@@ -6,6 +6,7 @@ import {
   completePasswordReset,
   type ResetState,
 } from "@/app/actions/auth";
+import { PasswordInput } from "@/components/forms/password-input";
 
 const initial: ResetState = { ok: false, message: "" };
 
@@ -40,13 +41,12 @@ export function ResetPasswordForm({ token }: { token: string }) {
         <span className="font-display text-xs tracking-wider text-gold uppercase block mb-1.5">
           New password
         </span>
-        <input
+        <PasswordInput
           name="password"
-          type="password"
           required
           minLength={10}
           autoComplete="new-password"
-          className="w-full px-4 py-3 bg-bg border border-border text-white focus:border-gold outline-none"
+          className="w-full px-4 py-3 pr-12 bg-bg border border-border text-white focus:border-gold outline-none"
         />
         <span className="block text-xs text-muted mt-1">At least 10 characters.</span>
       </label>
@@ -54,13 +54,12 @@ export function ResetPasswordForm({ token }: { token: string }) {
         <span className="font-display text-xs tracking-wider text-gold uppercase block mb-1.5">
           Confirm new password
         </span>
-        <input
+        <PasswordInput
           name="confirm"
-          type="password"
           required
           minLength={10}
           autoComplete="new-password"
-          className="w-full px-4 py-3 bg-bg border border-border text-white focus:border-gold outline-none"
+          className="w-full px-4 py-3 pr-12 bg-bg border border-border text-white focus:border-gold outline-none"
         />
       </label>
       <button

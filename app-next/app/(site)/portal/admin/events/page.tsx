@@ -304,16 +304,18 @@ export default async function AdminEventsPage() {
                   </form>
                 </details>
 
-                <details className="bg-bg border border-border rounded-lg">
-                  <summary className="cursor-pointer px-4 py-3 font-display text-xs tracking-wider text-gold uppercase">
-                    + Add bout (offer — awaits both fighters&apos; acceptance)
-                  </summary>
-                  <AdminAddBoutForm
-                    eventId={e.id}
-                    nextOrder={e._count.bouts + 1}
-                    fighters={addBoutPool}
-                  />
-                </details>
+                {e.status !== "Past" && (
+                  <details className="bg-bg border border-border rounded-lg">
+                    <summary className="cursor-pointer px-4 py-3 font-display text-xs tracking-wider text-gold uppercase">
+                      + Add bout (offer — awaits both fighters&apos; acceptance)
+                    </summary>
+                    <AdminAddBoutForm
+                      eventId={e.id}
+                      nextOrder={e._count.bouts + 1}
+                      fighters={addBoutPool}
+                    />
+                  </details>
+                )}
               </div>
 
               {/* Confirmed bouts awaiting publish onto the fight card. */}
@@ -436,14 +438,33 @@ export default async function AdminEventsPage() {
               )}
 
               {/* Interest / offer management */}
-              {e.registrations.length > 0 && (
+              {e.registrations.length > 0 && (() => {
+                // Build a map of registrationId → partner row so we can show
+                // partner state inline and only render the Update form on
+                // one side of the pair (lower athleteId wins).
+                const byId = new Map(e.registrations.map((r) => [r.id, r]));
+                const partnerById = new Map<number, (typeof e.registrations)[number]>();
+                for (const r of e.registrations) {
+                  if (!r.boutRef) continue;
+                  const partner = e.registrations.find(
+                    (o) => o.boutRef === r.boutRef && o.id !== r.id,
+                  );
+                  if (partner) partnerById.set(r.id, partner);
+                }
+                void byId;
+                return (
                 <RegistrationsPanel
                   eventId={e.id}
+                  isPast={e.status === "Past"}
                   opponents={opponentPool}
                   registrations={e.registrations.map((r) => {
                     const primary =
                       r.athlete.disciplines.find((d) => d.isPrimary === 1) ??
                       r.athlete.disciplines[0];
+                    const partner = partnerById.get(r.id);
+                    const isPairPrimary = partner
+                      ? r.athleteId < partner.athleteId
+                      : true;
                     return {
                       id: r.id,
                       status: r.status,
@@ -463,10 +484,15 @@ export default async function AdminEventsPage() {
                         r.raisedByGymId != null
                           ? raisedGymNames[r.raisedByGymId] ?? null
                           : null,
+                      currentOpponentId: partner?.athleteId ?? null,
+                      partnerName: partner?.athlete.name ?? null,
+                      partnerStatus: partner?.status ?? null,
+                      isPairPrimary,
                     };
                   })}
                 />
-              )}
+                );
+              })()}
 
               <details className="bg-bg border border-border rounded-lg">
                 <summary className="cursor-pointer px-4 py-3 font-display text-xs tracking-wider text-gold uppercase">
@@ -592,6 +618,10 @@ type Registration = {
   respondedAt: string | null;
   confirmedAt: string | null;
   raisedByClubName: string | null;
+  currentOpponentId: number | null;
+  partnerName: string | null;
+  partnerStatus: string | null;
+  isPairPrimary: boolean;
 };
 
 const STATUS_STYLE: Record<string, string> = {
@@ -608,10 +638,12 @@ function RegistrationsPanel({
   eventId,
   registrations,
   opponents,
+  isPast,
 }: {
   eventId: number;
   registrations: Registration[];
   opponents: OpponentOption[];
+  isPast: boolean;
 }) {
   return (
     <div className="bg-bg border border-border rounded-lg p-4">
@@ -673,7 +705,30 @@ function RegistrationsPanel({
                 {r.offerNote && ` · ${r.offerNote}`}
               </p>
             )}
-            {(r.status === "interested" || r.status === "declined") && (
+            {r.partnerName && (r.status === "offered" || r.status === "accepted" || r.status === "confirmed") && (
+              <p className="text-xs">
+                <span className="text-muted">Opponent </span>
+                <span className="text-white">{r.partnerName}</span>
+                <span
+                  className={`ml-2 inline-block px-1.5 py-0.5 text-[9px] font-display tracking-wider rounded-full ${
+                    r.partnerStatus === "accepted" || r.partnerStatus === "confirmed"
+                      ? "bg-emerald text-white"
+                      : r.partnerStatus === "declined"
+                        ? "bg-red-500 text-white"
+                        : "bg-gold/20 text-gold"
+                  }`}
+                >
+                  {r.partnerStatus === "accepted"
+                    ? "OPP. ACCEPTED"
+                    : r.partnerStatus === "confirmed"
+                      ? "OPP. CONFIRMED"
+                      : r.partnerStatus === "declined"
+                        ? "OPP. DECLINED"
+                        : "OPP. PENDING"}
+                </span>
+              </p>
+            )}
+            {!isPast && (r.status === "interested" || r.status === "declined") && (
               <details className="bg-surface border border-border rounded">
                 <summary className="cursor-pointer px-3 py-2 font-display text-[10px] tracking-wider text-gold uppercase">
                   {r.status === "declined" ? "Re-offer bout" : "Offer bout"}
@@ -686,6 +741,28 @@ function RegistrationsPanel({
                   opponents={opponents.filter((o) => o.id !== r.athleteId)}
                 />
               </details>
+            )}
+            {!isPast && (r.status === "offered" || r.status === "accepted" || r.status === "confirmed") && (
+              r.isPairPrimary ? (
+                <details className="bg-surface border border-gold/40 rounded">
+                  <summary className="cursor-pointer px-3 py-2 font-display text-[10px] tracking-wider text-gold uppercase">
+                    Update bout (change opponent / division / section)
+                  </summary>
+                  <AdminOfferBoutForm
+                    mode="update"
+                    eventId={eventId}
+                    athleteId={r.athleteId}
+                    athleteDivision={r.offerDivision || r.athleteDivision}
+                    athleteMartialArt={r.athleteMartialArt}
+                    defaultOpponentId={r.currentOpponentId ?? undefined}
+                    opponents={opponents.filter((o) => o.id !== r.athleteId)}
+                  />
+                </details>
+              ) : (
+                <p className="text-[11px] text-muted italic">
+                  Paired with {r.partnerName}. Update this bout from their row above.
+                </p>
+              )
             )}
           </li>
         ))}

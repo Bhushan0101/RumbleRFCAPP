@@ -385,6 +385,119 @@ export async function updateCoachProfile(
   return { ok: true, message: "Coach profile saved." };
 }
 
+// --------- Coach / gym owner edits the club record -----------------------
+const clubDetailsSchema = z.object({
+  name: z.string().min(1).max(200),
+  about: z.string().max(4000).optional().default(""),
+  city: z.string().max(120).optional().default(""),
+  county: z.string().max(120).optional().default(""),
+  addressLine1: z.string().max(240).optional().default(""),
+  eircode: z.string().max(20).optional().default(""),
+  phone: z.string().max(60).optional().default(""),
+  website: z.string().max(240).optional().default(""),
+  contactEmail: z.string().max(240).optional().default(""),
+  revolutHandle: z.string().max(60).optional().default(""),
+  disciplines: z.string().max(240).optional().default(""),
+  socialLinks: z.string().max(1000).optional().default(""),
+});
+
+export async function updateClubDetails(
+  _prev: ClubFlowState,
+  formData: FormData,
+): Promise<ClubFlowState> {
+  const session = await auth();
+  if (!session?.user?.id) return { ok: false, message: "Sign in required." };
+  if (session.user.role !== "gym" && session.user.role !== "coach") {
+    return { ok: false, message: "Only club accounts can edit club details." };
+  }
+  // Split the logo + hero files off before zod parsing.
+  const logoFile = formData.get("logo_file");
+  const heroFile = formData.get("hero_file");
+  const removeLogo = formData.get("remove_logo") === "1";
+  const removeHero = formData.get("remove_hero") === "1";
+  const entries = Object.fromEntries(formData);
+  for (const k of ["logo_file", "hero_file", "remove_logo", "remove_hero"]) {
+    delete (entries as Record<string, unknown>)[k];
+  }
+
+  const parsed = clubDetailsSchema.safeParse(entries);
+  if (!parsed.success) {
+    return { ok: false, message: "Please correct the form." };
+  }
+  const d = parsed.data;
+  const gym = await requireGymForUser(Number(session.user.id));
+  requireActiveGym(gym);
+
+  async function saveUpload(
+    file: unknown,
+    prefix: string,
+  ): Promise<string | undefined> {
+    if (!(file instanceof File) || file.size === 0) return undefined;
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      throw new Error(`${prefix} must be JPG, PNG, WEBP or GIF.`);
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      throw new Error(`${prefix} image is larger than 10 MB.`);
+    }
+    const ext =
+      file.type === "image/png"
+        ? "png"
+        : file.type === "image/webp"
+          ? "webp"
+          : file.type === "image/gif"
+            ? "gif"
+            : "jpg";
+    const name = `${prefix}-${gym.id}-${Date.now()}.${ext}`;
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const { uploadsDirFor, uploadsPublicUrl } = await import("@/lib/upload-dir");
+    const { join } = await import("node:path");
+    const dir = uploadsDirFor("clubs");
+    await mkdir(dir, { recursive: true });
+    const buf = Buffer.from(await file.arrayBuffer());
+    await writeFile(join(dir, name), buf);
+    return uploadsPublicUrl("clubs", name);
+  }
+
+  let logoUrlPatch: { logoUrl?: string | null } = {};
+  let heroUrlPatch: { heroUrl?: string | null } = {};
+  try {
+    if (removeLogo) logoUrlPatch = { logoUrl: null };
+    const logoUrl = await saveUpload(logoFile, "logo");
+    if (logoUrl) logoUrlPatch = { logoUrl };
+    if (removeHero) heroUrlPatch = { heroUrl: null };
+    const heroUrl = await saveUpload(heroFile, "hero");
+    if (heroUrl) heroUrlPatch = { heroUrl };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Upload failed";
+    return { ok: false, message: msg };
+  }
+
+  await prisma.gym.update({
+    where: { id: gym.id },
+    data: {
+      name: d.name.trim(),
+      about: d.about.trim(),
+      city: d.city.trim(),
+      county: d.county.trim(),
+      addressLine1: d.addressLine1.trim(),
+      eircode: d.eircode.trim(),
+      phone: d.phone.trim(),
+      website: d.website.trim(),
+      contactEmail: d.contactEmail.trim(),
+      revolutHandle: d.revolutHandle.trim(),
+      disciplines: d.disciplines.trim(),
+      socialLinks: d.socialLinks.trim(),
+      ...logoUrlPatch,
+      ...heroUrlPatch,
+    },
+  });
+
+  revalidatePath("/portal/club");
+  if (gym.slug) revalidatePath(`/clubs/${gym.slug}`);
+  return { ok: true, message: "Club details saved." };
+}
+
+
 // --------- Gym-initiated withdrawal from WUCO ----------------------------
 const withdrawSchema = z.object({
   reason: z.string().max(2000).optional().default(""),

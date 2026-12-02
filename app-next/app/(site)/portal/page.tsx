@@ -17,7 +17,17 @@ import {
   Trophy,
   Mail,
   TicketCheck,
+  Ticket,
+  ShieldCheck,
+  UserX,
+  Newspaper,
+  ClipboardList,
+  Dumbbell,
+  Edit3,
+  Inbox,
+  Swords,
 } from "lucide-react";
+import { withdrawFromBout } from "@/app/actions/event-flow";
 
 export const metadata = { title: "Member portal" };
 
@@ -28,6 +38,14 @@ export default async function PortalPage() {
   if (session.user.role === "admin") return <AdminDashboard name={session.user.name ?? "Admin"} />;
   if (session.user.role === "ranking_admin") redirect("/portal/ranking");
   if (session.user.role === "gym" || session.user.role === "coach") redirect("/portal/club");
+
+  // Fighters must be approved to see the dashboard. Pending / rejected /
+  // no-profile users land on the status page.
+  const profile = await prisma.fighterProfile.findFirst({
+    where: { userId: Number(session.user.id) },
+    select: { approvalStatus: true },
+  });
+  if (profile?.approvalStatus !== "approved") redirect("/portal/pending");
 
   return <FighterDashboard userId={session.user.id!} name={session.user.name ?? "Member"} />;
 }
@@ -44,6 +62,10 @@ async function AdminDashboard({ name }: { name: string }) {
     bookings,
     newEnquiries,
     unreadMail,
+    openTickets,
+    pendingVerifications,
+    pendingDeletions,
+    pendingRankingRequests,
     topFighters,
     recentAudit,
     recentBookings,
@@ -57,6 +79,10 @@ async function AdminDashboard({ name }: { name: string }) {
     prisma.classBooking.count(),
     prisma.gymEnquiry.count({ where: { status: "new" } }),
     prisma.outboundMail.count({ where: { readAt: null } }),
+    prisma.supportTicket.count({ where: { status: { in: ["open", "processing", "pending_close"] } } }),
+    prisma.verificationRequest.count({ where: { status: "pending" } }),
+    prisma.accountDeletionRequest.count({ where: { status: "pending" } }),
+    prisma.rankingAccessRequest.count({ where: { status: "pending" } }),
     prisma.athlete.findMany({
       where: { profile: { approvalStatus: "approved" } },
       orderBy: { wins: "desc" },
@@ -74,7 +100,6 @@ async function AdminDashboard({ name }: { name: string }) {
       include: { class: { include: { gym: true } } },
     }),
   ]);
-  const totalBouts = await prisma.bout.count();
 
   return (
     <>
@@ -83,8 +108,8 @@ async function AdminDashboard({ name }: { name: string }) {
         Ireland.
       </PageHeader>
       <Container className="py-10 space-y-10">
-        {/* Top-line KPIs */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {/* === Top-line KPIs ============================================ */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <Kpi
             icon={<Users className="size-5" />}
             value={approved}
@@ -94,15 +119,22 @@ async function AdminDashboard({ name }: { name: string }) {
           <Kpi
             icon={<Clock className="size-5" />}
             value={pending}
-            label="Pending approval"
+            label="Pending approvals"
             href="/portal/admin/fighters"
             accent={pending > 0 ? "gold" : undefined}
           />
           <Kpi
             icon={<Building2 className="size-5" />}
             value={gyms}
-            label="Affiliated clubs"
-            href="/clubs"
+            label="Active clubs"
+            href="/portal/admin/gyms"
+          />
+          <Kpi
+            icon={<Ticket className="size-5" />}
+            value={openTickets}
+            label="Open tickets"
+            href="/portal/admin/tickets"
+            accent={openTickets > 0 ? "gold" : undefined}
           />
           <Kpi
             icon={<Calendar className="size-5" />}
@@ -111,56 +143,158 @@ async function AdminDashboard({ name }: { name: string }) {
             href="/portal/admin/events"
           />
           <Kpi
-            icon={<Trophy className="size-5" />}
-            value={totalBouts}
-            label="Recorded bouts"
-            href="/portal/admin/events"
-          />
-          <Kpi
-            icon={<TicketCheck className="size-5" />}
-            value={bookings}
-            label="Class bookings"
-            href="/portal/admin/bookings"
-          />
-          <Kpi
-            icon={<UserPlus className="size-5" />}
-            value={newEnquiries}
-            label="New gym enquiries"
-            href="/portal/admin/gyms"
-            accent={newEnquiries > 0 ? "gold" : undefined}
-          />
-          <Kpi
             icon={<Mail className="size-5" />}
             value={unreadMail}
-            label="Notifications"
+            label="Inbox"
             href="/portal/admin/inbox"
           />
         </div>
 
-        {/* Donut-ish breakdown + rankings */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <section className="bg-surface border border-border p-6 lg:col-span-2">
-            <h2 className="font-display text-xl text-white tracking-wider mb-5">
-              Fighter approval status
+        {/* === Fighter approval progress bar ============================ */}
+        <section className="bg-surface border border-border p-6">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="font-display text-xl text-white tracking-wider">
+              Fighter approval progress
             </h2>
-            <StatusBreakdown approved={approved} pending={pending} rejected={rejected} />
-          </section>
-          <section className="bg-surface border border-border p-6">
-            <h2 className="font-display text-xl text-white tracking-wider mb-4">
-              Past events
-            </h2>
-            <p className="font-display text-5xl text-gold">{past}</p>
-            <p className="text-sm text-muted mt-2">events in the archive</p>
-          </section>
+            <Link
+              href="/portal/admin/fighters"
+              className="text-xs font-display tracking-wider text-gold"
+            >
+              GO TO QUEUE →
+            </Link>
+          </div>
+          <StatusBreakdown approved={approved} pending={pending} rejected={rejected} />
+        </section>
+
+        {/* ========================================================== */}
+        {/* ===            GYM MANAGEMENT                           === */}
+        {/* ========================================================== */}
+        <SectionHeading
+          title="Gym Management"
+          subtitle="New enquiries, active clubs, and class-booking activity."
+        />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <QuickTile
+            href="/portal/admin/gyms"
+            title="New enquiries"
+            desc="Review and send onboarding links."
+            count={newEnquiries}
+            icon={<UserPlus className="size-5" />}
+            accent={newEnquiries > 0 ? "gold" : undefined}
+          />
+          <QuickTile
+            href="/portal/admin/clubs"
+            title="Manage clubs"
+            desc="Edit club pages, timetables, pricing."
+            count={gyms}
+            icon={<Edit3 className="size-5" />}
+          />
+          <QuickTile
+            href="/portal/admin/bookings"
+            title="Class bookings"
+            desc="Who booked, which class, payment status."
+            count={bookings}
+            icon={<Dumbbell className="size-5" />}
+          />
         </div>
 
+        {/* Recent bookings (as before, lives naturally under Gym Mgmt) */}
+        <section className="bg-surface border border-border">
+          <header className="px-6 py-4 border-b border-border flex items-center justify-between">
+            <h3 className="font-display text-base text-white tracking-wider">
+              Recent class bookings
+            </h3>
+            <Link
+              href="/portal/admin/bookings"
+              className="text-xs font-display tracking-wider text-gold"
+            >
+              VIEW ALL →
+            </Link>
+          </header>
+          {recentBookings.length === 0 ? (
+            <p className="px-6 py-5 text-sm text-muted">
+              No bookings yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[640px]">
+                <thead className="text-left text-[10px] text-gold font-display tracking-wider bg-surface-3">
+                  <tr>
+                    <th className="px-6 py-3">When</th>
+                  <th className="px-6 py-3">Class</th>
+                  <th className="px-6 py-3">Gym</th>
+                  <th className="px-6 py-3">Attendee</th>
+                  <th className="px-6 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="text-muted">
+                {recentBookings.map((b) => (
+                  <tr key={b.id} className="border-t border-border">
+                    <td className="px-6 py-3 text-xs">
+                      {b.createdAt.toISOString().slice(0, 10)}
+                    </td>
+                    <td className="px-6 py-3 text-white">{b.class.title}</td>
+                    <td className="px-6 py-3">{b.class.gym.name}</td>
+                    <td className="px-6 py-3">{b.guestName || "Member"}</td>
+                    <td className="px-6 py-3">
+                      <span
+                        className={`inline-block text-[9px] font-display tracking-wider px-1.5 py-0.5 ${
+                          b.status === "paid"
+                            ? "bg-emerald text-white"
+                            : "bg-gold text-bg"
+                        }`}
+                      >
+                        {b.status.replace("_", " ").toUpperCase()}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
+          )}
+        </section>
+
+        {/* ========================================================== */}
+        {/* ===           FIGHTER MANAGEMENT                        === */}
+        {/* ========================================================== */}
+        <SectionHeading
+          title="Fighter Management"
+          subtitle="Everything related to the fighter roster and rankings."
+        />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <QuickTile
+            href="/portal/admin/fighters"
+            title="All fighters"
+            desc="Roster, edit profiles, records."
+            count={approved}
+            icon={<Users className="size-5" />}
+          />
+          <QuickTile
+            href="/portal/admin/fighters?filter=pending"
+            title="Pending requests"
+            desc="Approve or reject applications."
+            count={pending}
+            icon={<Clock className="size-5" />}
+            accent={pending > 0 ? "gold" : undefined}
+          />
+          <QuickTile
+            href="/portal/admin/rankings"
+            title="Ranking management"
+            desc="Publish rankings and handle share requests."
+            count={pendingRankingRequests}
+            icon={<Trophy className="size-5" />}
+            accent={pendingRankingRequests > 0 ? "gold" : undefined}
+          />
+        </div>
+
+        {/* Top fighters + recent audit stay as supporting panels */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Top fighters */}
           <section className="bg-surface border border-border">
             <header className="px-6 py-4 border-b border-border flex items-center justify-between">
-              <h2 className="font-display text-xl text-white tracking-wider">
+              <h3 className="font-display text-base text-white tracking-wider">
                 Top 5 by wins
-              </h2>
+              </h3>
               <Link
                 href="/portal/admin/fighters"
                 className="text-xs font-display tracking-wider text-gold"
@@ -172,22 +306,22 @@ async function AdminDashboard({ name }: { name: string }) {
               {topFighters.map((a, i) => (
                 <li
                   key={a.id}
-                  className="flex items-center justify-between px-6 py-3"
+                  className="flex items-center justify-between gap-3 px-6 py-3"
                 >
-                  <span className="flex items-center gap-4">
-                    <span className="font-display text-xl text-gold w-6">
+                  <span className="flex items-center gap-4 min-w-0">
+                    <span className="font-display text-xl text-gold w-6 shrink-0">
                       {i + 1}
                     </span>
-                    <span>
-                      <span className="text-white font-display tracking-wider block">
+                    <span className="min-w-0">
+                      <span className="text-white font-display tracking-wider block truncate">
                         {a.name}
                       </span>
-                      <span className="text-xs text-muted">
+                      <span className="text-xs text-muted block truncate">
                         {a.passport?.fighterNo} · {classDisplayName(a.martialArt, a.classCode) || martialArtName(a.martialArt) || "—"} · {divisionShortLabel(a.division) || "—"}
                       </span>
                     </span>
                   </span>
-                  <span className="text-white font-display">
+                  <span className="text-white font-display shrink-0">
                     {a.wins}–{a.losses}–{a.draws}
                   </span>
                 </li>
@@ -195,12 +329,11 @@ async function AdminDashboard({ name }: { name: string }) {
             </ol>
           </section>
 
-          {/* Recent activity */}
           <section className="bg-surface border border-border">
             <header className="px-6 py-4 border-b border-border">
-              <h2 className="font-display text-xl text-white tracking-wider">
+              <h3 className="font-display text-base text-white tracking-wider">
                 Recent approval activity
-              </h2>
+              </h3>
             </header>
             <ol className="divide-y divide-border">
               {recentAudit.length === 0 ? (
@@ -241,68 +374,66 @@ async function AdminDashboard({ name }: { name: string }) {
           </section>
         </div>
 
-        {/* Recent bookings */}
-        <section className="bg-surface border border-border">
-          <header className="px-6 py-4 border-b border-border flex items-center justify-between">
-            <h2 className="font-display text-xl text-white tracking-wider">
-              Recent class bookings
-            </h2>
-          </header>
-          {recentBookings.length === 0 ? (
-            <p className="px-6 py-5 text-sm text-muted">
-              No bookings yet.
-            </p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-[10px] text-gold font-display tracking-wider bg-surface-3">
-                <tr>
-                  <th className="px-6 py-3">When</th>
-                  <th className="px-6 py-3">Class</th>
-                  <th className="px-6 py-3">Gym</th>
-                  <th className="px-6 py-3">Attendee</th>
-                  <th className="px-6 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="text-muted">
-                {recentBookings.map((b) => (
-                  <tr key={b.id} className="border-t border-border">
-                    <td className="px-6 py-3 text-xs">
-                      {b.createdAt.toISOString().slice(0, 10)}
-                    </td>
-                    <td className="px-6 py-3 text-white">{b.class.title}</td>
-                    <td className="px-6 py-3">{b.class.gym.name}</td>
-                    <td className="px-6 py-3">{b.guestName || "Member"}</td>
-                    <td className="px-6 py-3">
-                      <span
-                        className={`inline-block text-[9px] font-display tracking-wider px-1.5 py-0.5 ${
-                          b.status === "paid"
-                            ? "bg-emerald text-white"
-                            : "bg-gold text-bg"
-                        }`}
-                      >
-                        {b.status.replace("_", " ").toUpperCase()}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-
-        {/* Quick links */}
-        <section className="grid grid-cols-2 md:grid-cols-6 gap-3">
-          <QuickTile href="/portal/admin/fighters" title="Fighters" />
-          <QuickTile href="/portal/admin/events" title="Events & bouts" />
-          <QuickTile href="/portal/admin/rankings" title="Rankings" />
-          <QuickTile href="/portal/admin/ranking-requests" title="Ranking requests" />
-          <QuickTile href="/portal/admin/gyms" title="Gym enquiries" />
-          <QuickTile href="/portal/admin/news" title="News posts" />
-          <QuickTile href="/portal/admin/inbox" title="Inbox" />
-          <QuickTile href="/portal/admin/account-deletions" title="Deletion requests" />
-          <QuickTile href="/portal/admin/verifications" title="Verification requests" />
-          <QuickTile href="/portal/admin/tickets" title="Support tickets" />
-        </section>
+        {/* ========================================================== */}
+        {/* ===               ADMIN FUNCTIONS                        === */}
+        {/* ========================================================== */}
+        <SectionHeading
+          title="Admin Functions"
+          subtitle="Tickets, verifications, content and operational tools."
+        />
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+          <QuickTile
+            href="/portal/admin/tickets"
+            title="Support tickets"
+            desc="Fighter queries and issues."
+            count={openTickets}
+            icon={<TicketCheck className="size-5" />}
+            accent={openTickets > 0 ? "gold" : undefined}
+          />
+          <QuickTile
+            href="/portal/admin/verifications"
+            title="Verifications"
+            desc="Identity / passport verifications."
+            count={pendingVerifications}
+            icon={<ShieldCheck className="size-5" />}
+            accent={pendingVerifications > 0 ? "gold" : undefined}
+          />
+          <QuickTile
+            href="/portal/admin/account-deletions"
+            title="Deletion requests"
+            desc="Review and process account closures."
+            count={pendingDeletions}
+            icon={<UserX className="size-5" />}
+            accent={pendingDeletions > 0 ? "gold" : undefined}
+          />
+          <QuickTile
+            href="/portal/admin/events"
+            title="Events & bouts"
+            desc="Schedule, publish and record results."
+            count={upcoming + past}
+            icon={<Calendar className="size-5" />}
+          />
+          <QuickTile
+            href="/portal/admin/news"
+            title="News posts"
+            desc="Publish site news."
+            icon={<Newspaper className="size-5" />}
+          />
+          <QuickTile
+            href="/portal/admin/inbox"
+            title="Inbox"
+            desc="Outbound-mail audit trail."
+            count={unreadMail}
+            icon={<Inbox className="size-5" />}
+          />
+          <QuickTile
+            href="/portal/admin/ranking-requests"
+            title="Ranking share requests"
+            desc="Mint share links on request."
+            count={pendingRankingRequests}
+            icon={<ClipboardList className="size-5" />}
+          />
+        </div>
 
         <form action={signOutAction}>
           <button className="text-xs text-muted hover:text-white underline">
@@ -320,11 +451,44 @@ async function FighterDashboard({ userId, name }: { userId: number; name: string
     where: { userId },
     include: {
       athlete: {
-        include: { passport: true, rankings: true, fightHistory: true },
+        include: {
+          passport: true,
+          rankings: { orderBy: { position: "asc" } },
+          fightHistory: true,
+        },
       },
       gym: true,
     },
   });
+
+  const openTickets = await prisma.supportTicket.count({
+    where: { userId, status: { in: ["open", "processing", "pending_close"] } },
+  });
+  const totalTickets = await prisma.supportTicket.count({ where: { userId } });
+
+  // Upcoming fights + pending bout offers for this athlete
+  const upcomingFights = profile
+    ? await prisma.eventRegistration.findMany({
+        where: {
+          athleteId: profile.athleteId,
+          status: "confirmed",
+          event: { status: "Upcoming" },
+        },
+        include: { event: true },
+        orderBy: { event: { startsAt: "asc" } },
+      })
+    : [];
+  const pendingOffers = profile
+    ? await prisma.eventRegistration.findMany({
+        where: {
+          athleteId: profile.athleteId,
+          status: { in: ["offered", "accepted"] },
+          event: { status: "Upcoming" },
+        },
+        include: { event: true },
+        orderBy: { event: { startsAt: "asc" } },
+      })
+    : [];
 
   const isApproved = profile?.approvalStatus === "approved";
   const hasPortrait = !!profile?.athlete.portraitUrl;
@@ -394,6 +558,190 @@ async function FighterDashboard({ userId, name }: { userId: number; name: string
             )}
           </div>
         )}
+        {profile && (
+          <>
+            {/* === Analytics row ===================================== */}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <StatTile label="Wins" value={profile.athlete.wins} tone="emerald" />
+              <StatTile label="Losses" value={profile.athlete.losses} tone="red" />
+              <StatTile label="Draws" value={profile.athlete.draws} tone="muted" />
+              <StatTile
+                label="Win rate"
+                value={winRate(profile.athlete.wins, profile.athlete.losses, profile.athlete.draws)}
+                tone="gold"
+              />
+              <StatTile
+                label="Best ranking"
+                value={
+                  profile.athlete.rankings[0]
+                    ? `#${profile.athlete.rankings[0].position}`
+                    : "—"
+                }
+                tone="gold"
+              />
+            </div>
+
+            {/* === Rankings panel =================================== */}
+            {profile.athlete.rankings.length > 0 && (
+              <section className="bg-surface border border-border rounded-2xl p-6">
+                <div className="flex items-baseline justify-between mb-4">
+                  <h3 className="font-display text-lg text-white tracking-wider">
+                    Your rankings
+                  </h3>
+                  <Link
+                    href="/rankings"
+                    className="text-xs text-gold font-display tracking-wider"
+                  >
+                    FULL RANKINGS →
+                  </Link>
+                </div>
+                <ul className="divide-y divide-border">
+                  {profile.athlete.rankings.map((r) => (
+                    <li
+                      key={r.id}
+                      className="flex items-center justify-between py-2 text-sm"
+                    >
+                      <span className="text-white">
+                        {divisionShortLabel(r.division) || r.division}
+                      </span>
+                      <span className="font-display text-xl text-gold">
+                        #{r.position}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* === Pending bout offers / awaiting partner ========== */}
+            {pendingOffers.length > 0 && (
+              <section className="bg-surface border border-gold rounded-2xl p-6">
+                <div className="flex items-baseline justify-between mb-4">
+                  <h3 className="font-display text-lg text-gold tracking-wider">
+                    Bout requests awaiting your attention
+                  </h3>
+                  <span className="text-xs text-gold font-display tracking-wider">
+                    {pendingOffers.length} PENDING
+                  </span>
+                </div>
+                <ul className="space-y-3">
+                  {pendingOffers.map((r) => (
+                    <li
+                      key={r.id}
+                      className="bg-bg border border-border rounded-xl p-4 flex flex-wrap items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-display text-base text-white tracking-wider">
+                          {r.event.title}
+                        </p>
+                        <p className="text-xs text-muted mt-1">
+                          {[r.event.startsAt, r.event.venue, r.event.city]
+                            .filter(Boolean)
+                            .join(" · ") || "Date TBC"}
+                        </p>
+                        {r.offerOpponent && (
+                          <p className="text-xs text-white/85 mt-2">
+                            vs <span className="text-gold">{r.offerOpponent}</span>
+                            {r.offerDivision && <> · {r.offerDivision}</>}
+                            {r.offerSection && <> · {r.offerSection}</>}
+                          </p>
+                        )}
+                        <p className="text-[10px] text-muted mt-2 tracking-wider uppercase">
+                          Status: {r.status === "accepted" ? "Waiting on opponent" : "Offer sent — please respond"}
+                        </p>
+                      </div>
+                      <Link
+                        href={`/events/${r.eventId}`}
+                        className="bg-gold text-bg px-3 py-1.5 font-display text-xs tracking-wider hover:bg-gold-hi rounded shrink-0"
+                      >
+                        Review →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* === Upcoming fights ================================== */}
+            {upcomingFights.length > 0 && (
+              <section className="bg-surface border border-border rounded-2xl p-6">
+                <div className="flex items-baseline justify-between mb-4">
+                  <h3 className="font-display text-lg text-white tracking-wider">
+                    Upcoming fights
+                  </h3>
+                  <span className="text-xs text-emerald-300 font-display tracking-wider">
+                    {upcomingFights.length} CONFIRMED
+                  </span>
+                </div>
+                <ul className="space-y-3">
+                  {upcomingFights.map((r) => (
+                    <li
+                      key={r.id}
+                      className="bg-bg border border-border rounded-xl p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-display text-base text-white tracking-wider">
+                            {r.event.title}
+                          </p>
+                          <p className="text-xs text-muted mt-1">
+                            {[r.event.startsAt, r.event.venue, r.event.city]
+                              .filter(Boolean)
+                              .join(" · ") || "Date TBC"}
+                          </p>
+                          {(r.offerOpponent || r.offerDivision || r.offerSection) && (
+                            <p className="text-xs text-white/85 mt-2">
+                              {r.offerOpponent && (
+                                <>vs <span className="text-gold">{r.offerOpponent}</span></>
+                              )}
+                              {r.offerDivision && <> · {r.offerDivision}</>}
+                              {r.offerSection && <> · {r.offerSection}</>}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex gap-2 shrink-0">
+                          <Link
+                            href={`/events/${r.eventId}`}
+                            className="border border-border text-white px-3 py-1.5 font-display text-xs tracking-wider hover:border-gold rounded"
+                          >
+                            View event
+                          </Link>
+                          <details className="relative">
+                            <summary className="cursor-pointer inline-block border border-red-500 text-red-200 px-3 py-1.5 font-display text-xs tracking-wider hover:bg-red-500 hover:text-white rounded">
+                              Withdraw
+                            </summary>
+                            <form
+                              action={withdrawFromBout}
+                              className="mt-3 space-y-2 w-72 absolute right-0 z-10 bg-surface border border-border rounded-xl p-3 shadow-xl"
+                            >
+                              <input type="hidden" name="event_id" value={r.eventId} />
+                              <p className="text-xs text-muted">
+                                This cancels your side of the fight. Your
+                                opponent will be put back on the interested
+                                list and admin will be notified.
+                              </p>
+                              <textarea
+                                name="reason"
+                                rows={2}
+                                maxLength={1000}
+                                placeholder="Reason (optional, emailed to admin)"
+                                className="w-full px-2 py-1.5 bg-bg border border-border text-white text-xs rounded"
+                              />
+                              <button className="w-full bg-red-500 text-white px-3 py-1.5 font-display text-xs tracking-wider hover:bg-red-600 rounded">
+                                Confirm withdrawal
+                              </button>
+                            </form>
+                          </details>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+
         {profile && (
           <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
             {/* Fighter Card */}
@@ -508,24 +856,67 @@ async function FighterDashboard({ userId, name }: { userId: number; name: string
               </div>
               <div className="bg-surface border border-border rounded-2xl p-6">
                 <h3 className="font-display text-lg text-white tracking-wider mb-3">
-                  Next steps
+                  Discover
                 </h3>
                 <ul className="space-y-2 text-sm text-muted">
                   <li>— Browse <Link className="text-gold underline" href="/events">upcoming events</Link>.</li>
                   <li>— Explore <Link className="text-gold underline" href="/clubs">clubs</Link> near you.</li>
-                  <li>— Keep your <Link className="text-gold underline" href="/portal/profile">profile</Link> up to date.</li>
+                  <li>— View the full <Link className="text-gold underline" href="/rankings">national rankings</Link>.</li>
                 </ul>
               </div>
             </section>
           </div>
         )}
+
+        {/* === Fighter functions =================================== */}
+        {profile && (
+          <>
+            <SectionHeading
+              title="Your toolkit"
+              subtitle="Passport, profile, bouts and support in one place."
+            />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              <QuickTile
+                href={
+                  profile.athlete.passport?.fighterNo
+                    ? `/passport/${profile.athlete.passport.fighterNo}`
+                    : "/portal"
+                }
+                title="Fighter passport"
+                desc={
+                  profile.athlete.passport?.fighterNo
+                    ? "View and share your digital passport."
+                    : "Issued once your application is approved."
+                }
+                icon={<Trophy className="size-5" />}
+              />
+              <QuickTile
+                href="/portal/profile"
+                title="Profile management"
+                desc="Edit your details, portrait and record."
+                icon={<Users className="size-5" />}
+              />
+              <QuickTile
+                href="/portal/requests"
+                title="Bout requests"
+                desc="Review and respond to bout offers."
+                count={pendingOffers.length || undefined}
+                icon={<Swords className="size-5" />}
+                accent={pendingOffers.length > 0 ? "gold" : undefined}
+              />
+              <QuickTile
+                href="/portal/tickets"
+                title="Support tickets"
+                desc="Raise and track questions with admin."
+                count={totalTickets || undefined}
+                icon={<TicketCheck className="size-5" />}
+                accent={openTickets > 0 ? "gold" : undefined}
+              />
+            </div>
+          </>
+        )}
+
         <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-border">
-          <Link
-            href="/portal/tickets"
-            className="text-xs text-gold font-display tracking-wider underline"
-          >
-            My support tickets →
-          </Link>
           <form action={signOutAction}>
             <button className="text-xs text-muted hover:text-white underline">
               Sign out
@@ -571,19 +962,63 @@ function Kpi({
   );
 }
 
-function QuickTile({ href, title }: { href: string; title: string }) {
+function QuickTile({
+  href,
+  title,
+  desc,
+  count,
+  icon,
+  accent,
+}: {
+  href: string;
+  title: string;
+  desc?: string;
+  count?: number;
+  icon?: React.ReactNode;
+  accent?: "gold";
+}) {
   return (
     <Link
       href={href}
-      className="block bg-surface border border-border p-5 hover:border-gold transition-colors"
+      className={`block bg-surface border p-5 hover:border-gold transition-colors ${
+        accent === "gold" ? "border-gold" : "border-border"
+      }`}
     >
-      <h3 className="font-display text-base text-white tracking-wider">
+      <div className="flex items-start justify-between">
+        {icon && <span className="text-gold">{icon}</span>}
+        {typeof count === "number" && (
+          <span className="font-display text-2xl text-white leading-none">
+            {count}
+          </span>
+        )}
+      </div>
+      <h3 className="font-display text-base text-white tracking-wider mt-3">
         {title}
       </h3>
+      {desc && <p className="text-xs text-muted mt-1">{desc}</p>}
       <span className="text-gold text-xs font-display tracking-wider mt-2 inline-block">
         OPEN →
       </span>
     </Link>
+  );
+}
+
+function SectionHeading({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="border-l-4 border-gold pl-4">
+      <h2 className="font-display text-2xl text-white tracking-wider uppercase">
+        {title}
+      </h2>
+      {subtitle && (
+        <p className="text-xs text-muted mt-1 tracking-wider">{subtitle}</p>
+      )}
+    </div>
   );
 }
 
@@ -647,4 +1082,37 @@ function Legend({
       </span>
     </div>
   );
+}
+
+function StatTile({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number | string;
+  tone: "emerald" | "red" | "gold" | "muted";
+}) {
+  const color =
+    tone === "emerald"
+      ? "text-emerald-400"
+      : tone === "red"
+        ? "text-red-400"
+        : tone === "gold"
+          ? "text-gold"
+          : "text-white";
+  return (
+    <div className="bg-surface border border-border p-5 rounded-2xl">
+      <div className={`font-display text-4xl ${color}`}>{value}</div>
+      <div className="text-xs text-muted mt-1 tracking-wider uppercase">
+        {label}
+      </div>
+    </div>
+  );
+}
+
+function winRate(w: number, l: number, d: number): string {
+  const total = w + l + d;
+  if (total === 0) return "—";
+  return `${Math.round((w / total) * 100)}%`;
 }

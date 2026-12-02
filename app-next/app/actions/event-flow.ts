@@ -220,8 +220,91 @@ export async function offerBout(formData: FormData) {
   revalidatePath(`/events/${d.event_id}`);
 }
 
-// --------- Fighter accepts / declines the offer --------------------------
-// Two-sided confirmation: both paired rows must be 'accepted' for status to
+// --------- Admin updates an existing bout offer (change opponent) --------
+// Resets the previous paired fighter back to 'interested' (and emails them)
+// so admin can pair them with someone else. Then creates a fresh paired
+// offer with the new opponent via the normal offerBout flow.
+export async function updateBoutOffer(formData: FormData) {
+  const session = await auth();
+  if (session?.user?.role !== "admin") throw new Error("Forbidden");
+  const d = offerSchema.parse(Object.fromEntries(formData));
+  if (d.athlete_id === d.opponent_id) {
+    throw new Error("Opponent must be a different fighter.");
+  }
+
+  const ev = await prisma.event.findUnique({ where: { id: d.event_id } });
+  if (!ev) throw new Error("Event not found.");
+
+  // Find the primary fighter's current registration so we can unwind the old
+  // paired fighter if the opponent is changing.
+  const current = await prisma.eventRegistration.findUnique({
+    where: {
+      eventId_athleteId: {
+        eventId: d.event_id,
+        athleteId: d.athlete_id,
+      },
+    },
+  });
+  if (!current) throw new Error("No existing registration for this fighter.");
+
+  // Reset the previously paired fighter (if any and if it isn't the new
+  // opponent). We null out offer fields so they return to a clean
+  // 'interested' row ready for admin to re-pair.
+  if (current.boutRef) {
+    const oldPartner = await prisma.eventRegistration.findFirst({
+      where: {
+        boutRef: current.boutRef,
+        id: { not: current.id },
+      },
+      include: { athlete: { include: { profile: { include: { user: true } } } } },
+    });
+    if (oldPartner && oldPartner.athleteId !== d.opponent_id) {
+      await prisma.eventRegistration.update({
+        where: { id: oldPartner.id },
+        data: {
+          status: "interested",
+          respondedAt: null,
+          confirmedAt: null,
+          offerOpponent: "",
+          offerDivision: "",
+          offerSection: "",
+          offerNote: "",
+          offerSentAt: null,
+          boutRef: null,
+        },
+      });
+      // Notify the dropped partner so they know the offer was pulled.
+      if (oldPartner.athlete.profile?.user) {
+        await prisma.notification.create({
+          data: {
+            userId: oldPartner.athlete.profile.user.id,
+            kind: "bout_offer_withdrawn",
+            title: `Bout offer withdrawn for ${ev.title}`,
+            body: `Admin has re-matched this bout. You're back on the interested list.`,
+            link: `/events/${d.event_id}`,
+          },
+        });
+        await sendMail({
+          to: oldPartner.athlete.profile.user.email,
+          subject: `W.U.C.O: bout offer withdrawn for ${ev.title}`,
+          body:
+            `Hi ${oldPartner.athlete.name},\n\n` +
+            `A W.U.C.O admin has withdrawn your earlier bout offer at ${ev.title} ` +
+            `and re-matched the other fighter. You're back on the interested list ` +
+            `and will be matched again.\n\n` +
+            `— W.U.C.O Ireland`,
+          category: "fighter_signup",
+        });
+      }
+    }
+  }
+
+  // Delegate to the normal offer flow which upserts both rows with a fresh
+  // boutRef and emails + notifies both fighters.
+  await offerBout(formData);
+}
+
+
 // flip to 'confirmed'. On decline, both sides are returned to 'declined' so
 // the admin can offer again.
 const respondSchema = z.object({
@@ -743,4 +826,126 @@ export async function publishConfirmedBout(formData: FormData) {
 
   revalidatePath("/portal/admin/events");
   revalidatePath(`/events/${d.event_id}`);
+}
+
+// --------- Fighter withdraws from a confirmed bout -----------------------
+// Flips this side to 'cancelled'; partner flips to 'interested' so admin can
+// rematch. Emails admin + partner, creates notifications.
+const withdrawSchema = z.object({
+  event_id: z.coerce.number().int().positive(),
+  reason: z.string().max(1000).optional().default(""),
+});
+
+export async function withdrawFromBout(formData: FormData) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Sign in required.");
+  const d = withdrawSchema.parse(Object.fromEntries(formData));
+
+  const profile = await prisma.fighterProfile.findFirst({
+    where: { userId: Number(session.user.id) },
+    include: { athlete: true },
+  });
+  if (!profile) throw new Error("Fighter profile not found.");
+
+  const reg = await prisma.eventRegistration.findUnique({
+    where: {
+      eventId_athleteId: {
+        eventId: d.event_id,
+        athleteId: profile.athleteId,
+      },
+    },
+    include: { event: true },
+  });
+  if (!reg || (reg.status !== "confirmed" && reg.status !== "accepted")) {
+    throw new Error("No confirmed bout to withdraw from.");
+  }
+
+  const now = new Date();
+  await prisma.eventRegistration.update({
+    where: { id: reg.id },
+    data: { status: "cancelled", respondedAt: now },
+  });
+
+  let partnerUserEmail: string | null = null;
+  let partnerUserId: number | null = null;
+  let partnerName = "";
+  if (reg.boutRef) {
+    const partner = await prisma.eventRegistration.findFirst({
+      where: { boutRef: reg.boutRef, id: { not: reg.id } },
+      include: { athlete: { include: { profile: { include: { user: true } } } } },
+    });
+    if (partner) {
+      partnerName = partner.athlete.name;
+      partnerUserId = partner.athlete.profile?.user?.id ?? null;
+      partnerUserEmail = partner.athlete.profile?.user?.email ?? null;
+      await prisma.eventRegistration.update({
+        where: { id: partner.id },
+        data: {
+          status: "interested",
+          respondedAt: null,
+          confirmedAt: null,
+          offerOpponent: "",
+          offerDivision: "",
+          offerSection: "",
+          offerNote: "",
+          offerSentAt: null,
+          boutRef: null,
+        },
+      });
+    }
+  }
+
+  await sendMail({
+    to: MAIL_ADMIN,
+    subject: `Bout withdrawal: ${profile.athlete.name} · ${reg.event.title}`,
+    body:
+      `${profile.athlete.name} has withdrawn from the confirmed bout at ${reg.event.title}.\n\n` +
+      (partnerName ? `Opponent (now back to interested): ${partnerName}\n` : "") +
+      (d.reason ? `Reason: ${d.reason}\n\n` : "") +
+      `Manage the event: ${SITE_URL}/portal/admin/events`,
+    category: "fighter_signup",
+  });
+  if (partnerUserEmail) {
+    await sendMail({
+      to: partnerUserEmail,
+      subject: `W.U.C.O: your opponent withdrew from ${reg.event.title}`,
+      body:
+        `Hi ${partnerName},\n\n` +
+        `${profile.athlete.name} has withdrawn from your confirmed bout at ${reg.event.title}. ` +
+        `You're back on the interested list — admin can match you again.\n\n` +
+        `— W.U.C.O Ireland`,
+      category: "fighter_signup",
+    });
+  }
+
+  const admins = await prisma.portalUser.findMany({
+    where: { role: "admin" },
+    select: { id: true },
+  });
+  const notifications: { userId: number; kind: string; title: string; body: string; link: string }[] = [];
+  for (const a of admins) {
+    notifications.push({
+      userId: a.id,
+      kind: "bout_withdrawn",
+      title: `Bout withdrawal: ${profile.athlete.name}`,
+      body: reg.event.title,
+      link: "/portal/admin/events",
+    });
+  }
+  if (partnerUserId) {
+    notifications.push({
+      userId: partnerUserId,
+      kind: "bout_withdrawn",
+      title: `Opponent withdrew from ${reg.event.title}`,
+      body: `${profile.athlete.name} has withdrawn. You're back on the interested list.`,
+      link: `/events/${d.event_id}`,
+    });
+  }
+  if (notifications.length > 0) {
+    await prisma.notification.createMany({ data: notifications });
+  }
+
+  revalidatePath(`/events/${d.event_id}`);
+  revalidatePath("/portal/admin/events");
+  revalidatePath("/portal");
 }

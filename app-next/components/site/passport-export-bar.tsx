@@ -129,16 +129,59 @@ export function PassportExportBar({
               }),
         ),
       );
+      // Pre-convert each image to a data URL so html-to-image doesn't need
+      // to re-fetch it (which can taint the canvas on Render if the server
+      // returns subtly different cache headers on the second request).
+      await Promise.all(
+        imgs.map(async (img) => {
+          try {
+            const src = img.getAttribute("src");
+            if (!src || src.startsWith("data:")) return;
+            const abs = new URL(src, window.location.href).toString();
+            const resp = await fetch(abs, { credentials: "same-origin" });
+            if (!resp.ok) return;
+            const blob = await resp.blob();
+            const dataUrl: string = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(blob);
+            });
+            img.setAttribute("src", dataUrl);
+            // Let the browser finish decoding the inlined image.
+            if (typeof img.decode === "function") {
+              try {
+                await img.decode();
+              } catch {}
+            }
+          } catch {
+            // If any image can't be inlined we fall back to html-to-image's
+            // own fetch; the alert will show the real error if that fails.
+          }
+        }),
+      );
       const rect = clone.getBoundingClientRect();
       const dataUrl = await toPng(clone, {
         pixelRatio: 2,
         width: Math.ceil(rect.width),
         height: Math.ceil(rect.height),
-        cacheBust: true,
+        // cacheBust re-fetches every image with ?t= which taints the canvas
+        // when the server serves cache headers differently on Render. Leave
+        // it off and rely on the DOM-cached version of each image.
+        cacheBust: false,
         backgroundColor: "#06261D",
-        // Skip fonts that we can't load as CSS (lucide icons are inline SVG).
-        skipFonts: false,
+        // skipFonts avoids `document.styleSheets` cross-origin access which
+        // throws under some browsers on production builds; our display font
+        // is self-hosted and loaded via <link>, so inlining it isn't needed.
+        skipFonts: true,
+        // Explicit content type so Safari doesn't guess wrong.
+        type: "image/png",
       });
+      if (!dataUrl || dataUrl === "data:," || !dataUrl.startsWith("data:image/")) {
+        throw new Error(
+          "The browser produced an empty image. The portrait or logo may not have loaded yet — wait a moment and try again.",
+        );
+      }
       return dataUrl;
     } finally {
       stage.remove();
@@ -157,8 +200,11 @@ export function PassportExportBar({
       a.click();
       a.remove();
     } catch (err) {
-      console.error(err);
-      alert("Could not export PNG. Try reloading the page.");
+      console.error("Passport PNG export failed:", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(
+        `Could not export PNG.\n\n${msg}\n\nTry reloading the page. If this keeps happening, check that the portrait image loads normally on the page first.`,
+      );
     } finally {
       setBusy(null);
     }
@@ -191,8 +237,11 @@ export function PassportExportBar({
       pdf.addImage(dataUrl, "PNG", x, y, w, h, undefined, "FAST");
       pdf.save(`${fighterNo}-${slug(name)}-passport.pdf`);
     } catch (err) {
-      console.error(err);
-      alert("Could not export PDF. Try reloading the page.");
+      console.error("Passport PDF export failed:", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(
+        `Could not export PDF.\n\n${msg}\n\nTry reloading the page. If this keeps happening, check that the portrait image loads normally on the page first.`,
+      );
     } finally {
       setBusy(null);
     }

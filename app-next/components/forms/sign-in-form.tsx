@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { signInAction, type AuthState } from "@/app/actions/auth";
+import { PasswordInput } from "@/components/forms/password-input";
 
 const initial: AuthState = { ok: false, message: "" };
 
@@ -29,11 +30,11 @@ export function SignInForm() {
         <span className="font-display text-xs tracking-wider text-gold uppercase block mb-1.5">
           Password
         </span>
-        <input
+        <PasswordInput
           name="password"
-          type="password"
           required
-          className="w-full px-4 py-3 bg-bg border border-border text-white focus:border-gold outline-none"
+          autoComplete="current-password"
+          className="w-full px-4 py-3 pr-12 bg-bg border border-border text-white focus:border-gold outline-none"
         />
       </label>
       <button
