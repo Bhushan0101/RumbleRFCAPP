@@ -9,6 +9,7 @@ import { BookingDialog } from "@/components/site/booking-dialog";
 import { JoinClubBlock } from "@/components/site/join-club-block";
 import { RankMedal } from "@/components/ui/rank-medal";
 import { ClubTabs, type Tab } from "@/components/site/club-tabs";
+import { PhotoGallery } from "@/components/site/photo-gallery";
 import { divisionShortLabel } from "@/lib/divisions";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -444,26 +445,7 @@ export default async function GymPage({ params }: { params: Params }) {
               No photos yet. The club can upload photos from their coach portal.
             </p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-              {gym!.photos.map((p) => (
-                <figure
-                  key={p.id}
-                  className="relative aspect-square rounded-lg overflow-hidden border border-border bg-black/40"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={p.url}
-                    alt={p.caption || gym!.name}
-                    className="w-full h-full object-cover"
-                  />
-                  {p.caption && (
-                    <figcaption className="absolute inset-x-0 bottom-0 bg-black/70 text-white text-[11px] px-2 py-1 line-clamp-2">
-                      {p.caption}
-                    </figcaption>
-                  )}
-                </figure>
-              ))}
-            </div>
+            <PhotoGallery photos={gym!.photos} alt={gym!.name} />
           )}
         </section>
       ),

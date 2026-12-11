@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/site/page-header";
 import { martialArtName, classDisplayName, martialArtRequiresClass } from "@/lib/martial-arts";
 import { divisionDisplayName, genderName } from "@/lib/divisions";
 import { instagramUrl, facebookUrl, tiktokUrl } from "@/lib/socials";
+import { PhotoGallery } from "@/components/site/photo-gallery";
 
 type Params = Promise<{ id: string }>;
 
@@ -196,26 +197,11 @@ export default async function FighterPage({ params }: { params: Params }) {
                 <h2 className="font-display text-xl text-white tracking-wider mb-3">
                   Photos
                 </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {f.photos.map((p) => (
-                    <figure
-                      key={p.id}
-                      className="relative aspect-square rounded-lg overflow-hidden border border-border bg-black/40"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={p.url}
-                        alt={p.caption || f.name}
-                        className="w-full h-full object-cover"
-                      />
-                      {p.caption && (
-                        <figcaption className="absolute inset-x-0 bottom-0 bg-black/70 text-white text-[11px] px-2 py-1 line-clamp-2">
-                          {p.caption}
-                        </figcaption>
-                      )}
-                    </figure>
-                  ))}
-                </div>
+                <PhotoGallery
+                  photos={f.photos}
+                  alt={f.name}
+                  gridClassName="grid grid-cols-2 sm:grid-cols-3 gap-3"
+                />
               </div>
             )}
           </section>
