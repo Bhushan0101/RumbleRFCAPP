@@ -508,11 +508,11 @@ export async function respondToBoutOffer(formData: FormData) {
   redirect(`/events/${d.event_id}`);
 }
 
-// --------- Club raises interest on behalf of one of its fighters ---------
+// --------- Club raises interest on behalf of one or more of its fighters ---
 // Fighter must confirm before admin treats it as real interest.
 const clubInterestSchema = z.object({
   event_id: z.coerce.number().int().positive(),
-  athlete_id: z.coerce.number().int().positive(),
+  athlete_ids: z.array(z.coerce.number().int().positive()).min(1),
 });
 
 export async function registerClubInterest(
@@ -524,9 +524,20 @@ export async function registerClubInterest(
   if (session.user.role !== "gym" && session.user.role !== "coach" && session.user.role !== "admin") {
     return { ok: false, message: "Only club accounts can register interest on a fighter's behalf." };
   }
-  const parsed = clubInterestSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { ok: false, message: "Pick a fighter and event." };
-  const { event_id, athlete_id } = parsed.data;
+
+  const rawIds = formData.getAll("athlete_ids");
+  // Also accept legacy single `athlete_id` field.
+  if (rawIds.length === 0) {
+    const single = formData.get("athlete_id");
+    if (single != null) rawIds.push(single);
+  }
+  const parsed = clubInterestSchema.safeParse({
+    event_id: formData.get("event_id"),
+    athlete_ids: rawIds,
+  });
+  if (!parsed.success) return { ok: false, message: "Pick an event and at least one fighter." };
+  const { event_id, athlete_ids } = parsed.data;
+  const uniqueAthleteIds = Array.from(new Set(athlete_ids));
 
   const gym = await prisma.gym.findFirst({
     where: { ownerId: Number(session.user.id) },
@@ -534,13 +545,17 @@ export async function registerClubInterest(
   });
   if (!gym) return { ok: false, message: "No club linked to this account." };
 
-  // The fighter must be an approved member of this gym.
-  const profile = await prisma.fighterProfile.findFirst({
-    where: { athleteId: athlete_id, gymId: gym.id, approvalStatus: "approved" },
+  // Only approved members of this gym are eligible.
+  const profiles = await prisma.fighterProfile.findMany({
+    where: {
+      athleteId: { in: uniqueAthleteIds },
+      gymId: gym.id,
+      approvalStatus: "approved",
+    },
     include: { athlete: true, user: true },
   });
-  if (!profile) {
-    return { ok: false, message: "That fighter isn't a member of your club." };
+  if (profiles.length === 0) {
+    return { ok: false, message: "None of those fighters are members of your club." };
   }
 
   const ev = await prisma.event.findUnique({ where: { id: event_id } });
@@ -549,66 +564,83 @@ export async function registerClubInterest(
     return { ok: false, message: "That event is already past." };
   }
 
-  // Awaiting-fighter state is 'pending_fighter'. Admin only sees the row flip
-  // to 'interested' after the fighter agrees.
-  const existing = await prisma.eventRegistration.findUnique({
-    where: { eventId_athleteId: { eventId: event_id, athleteId: athlete_id } },
-  });
-  if (existing && existing.status !== "declined") {
-    return { ok: true, message: "Your fighter is already on this event's list." };
-  }
-  if (existing) {
-    await prisma.eventRegistration.update({
-      where: { id: existing.id },
-      data: {
-        status: "pending_fighter",
-        addedById: Number(session.user.id),
-        raisedByGymId: gym.id,
-        updatedAt: new Date(),
-      },
-    });
-  } else {
-    await prisma.eventRegistration.create({
-      data: {
-        eventId: event_id,
-        athleteId: athlete_id,
-        addedById: Number(session.user.id),
-        raisedByGymId: gym.id,
-        status: "pending_fighter",
-      },
-    });
-  }
+  let registered = 0;
+  let alreadyOnList = 0;
+  const notFound = uniqueAthleteIds.length - profiles.length;
 
-  // Notify the fighter — mail + in-app.
-  if (profile.user) {
-    const link = `/events/${event_id}`;
-    await prisma.notification.create({
-      data: {
-        userId: profile.user.id,
-        kind: "club_interest_proposed",
-        title: `${gym.name} wants to put you forward for ${ev.title}`,
-        body: `Your club has raised interest on your behalf. Confirm to let the W.U.C.O admin know, or decline.`,
-        link,
-      },
+  for (const profile of profiles) {
+    // Awaiting-fighter state is 'pending_fighter'. Admin only sees the row flip
+    // to 'interested' after the fighter agrees.
+    const existing = await prisma.eventRegistration.findUnique({
+      where: { eventId_athleteId: { eventId: event_id, athleteId: profile.athleteId } },
     });
-    await sendMail({
-      to: profile.user.email,
-      subject: `W.U.C.O: ${gym.name} wants to put you forward for ${ev.title}`,
-      body:
-        `Hi ${profile.athlete.name},\n\n` +
-        `${gym.name} has registered interest in ${ev.title}${ev.startsAt ? ` (${ev.startsAt})` : ""} on your behalf. ` +
-        `The W.U.C.O admin won't see it as interest until you confirm.\n\n` +
-        `Confirm or decline from the event page:\n${SITE_URL}${link}\n\n— W.U.C.O Ireland`,
-      category: "fighter_signup",
-    });
+    if (existing && existing.status !== "declined") {
+      alreadyOnList += 1;
+      continue;
+    }
+    if (existing) {
+      await prisma.eventRegistration.update({
+        where: { id: existing.id },
+        data: {
+          status: "pending_fighter",
+          addedById: Number(session.user.id),
+          raisedByGymId: gym.id,
+          updatedAt: new Date(),
+        },
+      });
+    } else {
+      await prisma.eventRegistration.create({
+        data: {
+          eventId: event_id,
+          athleteId: profile.athleteId,
+          addedById: Number(session.user.id),
+          raisedByGymId: gym.id,
+          status: "pending_fighter",
+        },
+      });
+    }
+    registered += 1;
+
+    // Notify the fighter — mail + in-app.
+    if (profile.user) {
+      const link = `/events/${event_id}`;
+      await prisma.notification.create({
+        data: {
+          userId: profile.user.id,
+          kind: "club_interest_proposed",
+          title: `${gym.name} wants to put you forward for ${ev.title}`,
+          body: `Your club has raised interest on your behalf. Confirm to let the W.U.C.O admin know, or decline.`,
+          link,
+        },
+      });
+      await sendMail({
+        to: profile.user.email,
+        subject: `W.U.C.O: ${gym.name} wants to put you forward for ${ev.title}`,
+        body:
+          `Hi ${profile.athlete.name},\n\n` +
+          `${gym.name} has registered interest in ${ev.title}${ev.startsAt ? ` (${ev.startsAt})` : ""} on your behalf. ` +
+          `The W.U.C.O admin won't see it as interest until you confirm.\n\n` +
+          `Confirm or decline from the event page:\n${SITE_URL}${link}\n\n— W.U.C.O Ireland`,
+        category: "fighter_signup",
+      });
+    }
   }
 
   revalidatePath(`/events/${event_id}`);
   revalidatePath("/portal/club");
-  return {
-    ok: true,
-    message: "Your fighter has been notified — the admin will see this once they confirm.",
-  };
+
+  if (registered === 0) {
+    return { ok: true, message: "Those fighters are already on this event's list." };
+  }
+  const parts: string[] = [];
+  parts.push(
+    registered === 1
+      ? "1 fighter notified — the admin will see this once they confirm."
+      : `${registered} fighters notified — the admin will see each one once they confirm.`,
+  );
+  if (alreadyOnList > 0) parts.push(`${alreadyOnList} already on the list.`);
+  if (notFound > 0) parts.push(`${notFound} not a member of your club.`);
+  return { ok: true, message: parts.join(" ") };
 }
 
 // Fighter responds to a club-raised interest.
