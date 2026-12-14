@@ -223,6 +223,16 @@ export async function deleteFighter(formData: FormData) {
     await tx.ranking.deleteMany({ where: { athleteId } });
     await tx.eventRegistration.deleteMany({ where: { athleteId } });
     await tx.applicationAudit.deleteMany({ where: { athleteId } });
+    // These tables reference the athlete via a nullable FK — null it out so the
+    // request/log row survives for audit after the athlete is gone.
+    await tx.accountDeletionRequest.updateMany({
+      where: { athleteId },
+      data: { athleteId: null },
+    });
+    await tx.verificationRequest.updateMany({
+      where: { athleteId },
+      data: { athleteId: null },
+    });
     // Bouts reference the athlete via red/blue/winner — remove result first.
     const bouts = await tx.bout.findMany({
       where: {
