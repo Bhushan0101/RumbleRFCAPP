@@ -219,43 +219,76 @@ export async function deleteFighter(formData: FormData) {
     where: { athleteId },
     select: { userId: true },
   });
-  await prisma.$transaction(async (tx) => {
-    await tx.ranking.deleteMany({ where: { athleteId } });
-    await tx.eventRegistration.deleteMany({ where: { athleteId } });
-    await tx.applicationAudit.deleteMany({ where: { athleteId } });
-    // These tables reference the athlete via a nullable FK — null it out so the
-    // request/log row survives for audit after the athlete is gone.
-    await tx.accountDeletionRequest.updateMany({
-      where: { athleteId },
-      data: { athleteId: null },
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.ranking.deleteMany({ where: { athleteId } });
+      await tx.eventRegistration.deleteMany({ where: { athleteId } });
+      await tx.applicationAudit.deleteMany({ where: { athleteId } });
+      // These tables reference the athlete via a nullable FK — null it out so the
+      // request/log row survives for audit after the athlete is gone.
+      await tx.accountDeletionRequest.updateMany({
+        where: { athleteId },
+        data: { athleteId: null },
+      });
+      await tx.verificationRequest.updateMany({
+        where: { athleteId },
+        data: { athleteId: null },
+      });
+      // Bouts reference the athlete via red/blue/winner — remove result first.
+      const bouts = await tx.bout.findMany({
+        where: {
+          OR: [
+            { redAthleteId: athleteId },
+            { blueAthleteId: athleteId },
+            { winnerId: athleteId },
+          ],
+        },
+        select: { id: true },
+      });
+      const boutIds = bouts.map((b) => b.id);
+      if (boutIds.length > 0) {
+        await tx.boutResult.deleteMany({ where: { boutId: { in: boutIds } } });
+        await tx.bout.deleteMany({ where: { id: { in: boutIds } } });
+      }
+      // FighterProfile + FighterPassport cascade on athlete delete.
+      await tx.athlete.delete({ where: { id: athleteId } });
+      // Remove the linked portal user so they can re-register with the same email.
+      // Clean up every row that references them via a non-cascading FK first,
+      // otherwise SQLite rejects the delete and the whole transaction rolls back.
+      if (profile?.userId) {
+        const uid = profile.userId;
+        // Non-cascading nullable FKs — null out so the audit row stays.
+        await tx.fighterProfile.updateMany({ where: { createdById: uid }, data: { createdById: null } });
+        await tx.fighterProfile.updateMany({ where: { reviewedById: uid }, data: { reviewedById: null } });
+        await tx.applicationAudit.updateMany({ where: { actorId: uid }, data: { actorId: null } });
+        await tx.gym.updateMany({ where: { ownerId: uid }, data: { ownerId: null } });
+        await tx.gymEnquiry.updateMany({ where: { invitedById: uid }, data: { invitedById: null } });
+        await tx.gymEnquiry.updateMany({ where: { reviewedById: uid }, data: { reviewedById: null } });
+        await tx.gymJoinRequest.updateMany({ where: { reviewedById: uid }, data: { reviewedById: null } });
+        await tx.eventRegistration.updateMany({ where: { addedById: uid }, data: { addedById: null } });
+        await tx.newsPost.updateMany({ where: { authorId: uid }, data: { authorId: null } });
+        await tx.classBooking.updateMany({ where: { userId: uid }, data: { userId: null } });
+        // Non-cascading NOT-NULL FKs — drop the dependent rows outright.
+        await tx.gymJoinRequest.deleteMany({ where: { userId: uid } });
+        await tx.coach.deleteMany({ where: { userId: uid } });
+        await tx.promotion.deleteMany({ where: { ownerId: uid } });
+        await tx.portalUser.delete({ where: { id: uid } });
+      }
     });
-    await tx.verificationRequest.updateMany({
-      where: { athleteId },
-      data: { athleteId: null },
-    });
-    // Bouts reference the athlete via red/blue/winner — remove result first.
-    const bouts = await tx.bout.findMany({
-      where: {
-        OR: [
-          { redAthleteId: athleteId },
-          { blueAthleteId: athleteId },
-          { winnerId: athleteId },
-        ],
-      },
-      select: { id: true },
-    });
-    const boutIds = bouts.map((b) => b.id);
-    if (boutIds.length > 0) {
-      await tx.boutResult.deleteMany({ where: { boutId: { in: boutIds } } });
-      await tx.bout.deleteMany({ where: { id: { in: boutIds } } });
-    }
-    // FighterProfile + FighterPassport cascade on athlete delete.
-    await tx.athlete.delete({ where: { id: athleteId } });
-    // Remove the linked portal user so they can re-register with the same email.
-    if (profile?.userId) {
-      await tx.portalUser.delete({ where: { id: profile.userId } });
-    }
-  });
+  } catch (e) {
+    console.error("[deleteFighter] failed:", e);
+    const msg =
+      e && typeof e === "object" && "code" in e
+        ? `Prisma ${(e as { code?: string }).code ?? "?"}: ${
+            (e as { meta?: { field_name?: string; modelName?: string; target?: unknown } }).meta
+              ? JSON.stringify((e as { meta?: unknown }).meta)
+              : (e as { message?: string }).message
+          }`
+        : e instanceof Error
+          ? e.message
+          : "Unknown error";
+    throw new Error(`Delete fighter failed: ${msg}`);
+  }
   revalidatePath("/portal/admin/fighters");
   revalidatePath("/fighters");
   revalidatePath("/rankings");
