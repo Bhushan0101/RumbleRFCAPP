@@ -67,7 +67,25 @@ async function main() {
     // Non-fatal — the server can still start even if seed check fails.
   }
 
-  // 3. Hand off to the Next.js server.
+  // 3. Start the backup scheduler as a detached child so a crash in cron
+  //    land can't bring down the Next.js server. Only when R2 creds exist —
+  //    skip silently in local dev where no backup target is configured.
+  if (process.env.R2_ENDPOINT && process.env.R2_BUCKET && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY) {
+    const { spawn } = require("node:child_process");
+    console.log("[boot] starting backup scheduler…");
+    const sched = spawn("node", ["./scripts/schedule-backup.cjs"], {
+      stdio: "inherit",
+      env: process.env,
+      detached: false,
+    });
+    sched.on("error", (err) => {
+      console.error("[boot] scheduler spawn failed:", err);
+    });
+  } else {
+    console.log("[boot] R2 creds absent — backup scheduler not started");
+  }
+
+  // 4. Hand off to the Next.js server.
   console.log("[boot] starting Next.js…");
   // Use execSync so `next start` inherits stdio and the Render log stream.
   // This blocks forever — correct behaviour for a server process.
