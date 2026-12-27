@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { NewsPostForm } from "@/components/forms/news-post-form";
+import { NewsPhotosEditor } from "@/components/forms/news-photos-editor";
 
 export const metadata = { title: "Admin · Edit post" };
 
@@ -15,7 +16,12 @@ export default async function EditNewsPostPage({ params }: { params: Params }) {
   if (session?.user?.role !== "admin") redirect("/portal");
 
   const { id } = await params;
-  const post = await prisma.newsPost.findUnique({ where: { id: Number(id) } });
+  const post = await prisma.newsPost.findUnique({
+    where: { id: Number(id) },
+    include: {
+      photos: { orderBy: { displayOrder: "asc" } },
+    },
+  });
   if (!post) notFound();
 
   return (
@@ -23,10 +29,10 @@ export default async function EditNewsPostPage({ params }: { params: Params }) {
       <PageHeader eyebrow="Admin" title="Edit news post">
         {post.title}
       </PageHeader>
-      <Container className="py-10">
+      <Container className="py-10 space-y-6">
         <Link
           href="/portal/admin/news"
-          className="text-xs text-muted hover:text-white underline mb-6 inline-block"
+          className="text-xs text-muted hover:text-white underline inline-block"
         >
           ← All posts
         </Link>
@@ -37,9 +43,16 @@ export default async function EditNewsPostPage({ params }: { params: Params }) {
             title: post.title,
             summary: post.summary,
             body: post.body,
-            coverUrl: post.coverUrl,
             publishedAt: post.publishedAt ? post.publishedAt.toISOString() : null,
           }}
+        />
+        <NewsPhotosEditor
+          postId={post.id}
+          photos={post.photos.map((p) => ({
+            id: p.id,
+            url: p.url,
+            displayOrder: p.displayOrder,
+          }))}
         />
       </Container>
     </>

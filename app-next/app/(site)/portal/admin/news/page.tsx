@@ -68,15 +68,23 @@ export default async function AdminNewsPage() {
                     {" · /news/"}{p.slug}
                   </p>
                 </div>
-                <form action={deleteNewsPost}>
-                  <input type="hidden" name="id" value={p.id} />
-                  <button
-                    type="submit"
-                    className="text-xs text-red-400 hover:underline"
+                <div className="flex items-center gap-3 flex-shrink-0">
+                  <Link
+                    href={`/portal/admin/news/${p.id}`}
+                    className="text-xs text-gold font-display tracking-wider uppercase hover:underline"
                   >
-                    Delete
-                  </button>
-                </form>
+                    Edit
+                  </Link>
+                  <form action={deleteNewsPost}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <button
+                      type="submit"
+                      className="text-xs text-red-400 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </form>
+                </div>
               </li>
             ))}
           </ol>

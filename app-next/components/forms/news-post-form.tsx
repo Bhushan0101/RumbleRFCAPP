@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useActionState } from "react";
 import { createNewsPost, updateNewsPost, type NewsState } from "@/app/actions/news";
 
@@ -16,7 +17,6 @@ export function NewsPostForm({
     title: string;
     summary: string;
     body: string;
-    coverUrl: string;
     publishedAt: string | null;
   };
 }) {
@@ -24,7 +24,16 @@ export function NewsPostForm({
     mode === "create" ? createNewsPost : updateNewsPost,
     initial,
   );
+  const router = useRouter();
   const published = Boolean(initialPost?.publishedAt);
+
+  // After a successful create, jump to the edit page so the admin can upload
+  // photos — photos need a postId, which only exists after the first save.
+  React.useEffect(() => {
+    if (mode === "create" && state.ok && state.postId) {
+      router.push(`/portal/admin/news/${state.postId}`);
+    }
+  }, [mode, state.ok, state.postId, router]);
 
   return (
     <form action={action} className="space-y-4 bg-surface border border-border rounded-2xl p-6">
@@ -41,13 +50,6 @@ export function NewsPostForm({
         hint="Shown in the post listing. Optional."
         defaultValue={initialPost?.summary}
       />
-      <Field
-        name="cover_url"
-        label="Cover image URL"
-        placeholder="https://… or /uploads/..."
-        hint="Optional. Shows at top of the public post."
-        defaultValue={initialPost?.coverUrl}
-      />
       <label className="block">
         <span className="text-xs text-gold tracking-wider uppercase mb-1.5 block">
           Body <span className="text-red-400">*</span>
@@ -62,6 +64,11 @@ export function NewsPostForm({
           className="w-full px-4 py-3 bg-bg border border-border text-white rounded-lg focus:border-gold outline-none"
         />
       </label>
+      {mode === "create" && (
+        <p className="text-xs text-muted">
+          Save the post first, then you can upload images on the edit page.
+        </p>
+      )}
       <fieldset>
         <legend className="text-xs text-gold tracking-wider uppercase mb-2">
           Visibility
