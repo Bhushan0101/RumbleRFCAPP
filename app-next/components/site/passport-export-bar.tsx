@@ -109,6 +109,42 @@ export function PassportExportBar({
     stage.appendChild(clone);
     document.body.appendChild(stage);
 
+    // Pre-rasterize the QR canvas. cloneNode(true) copies the <canvas> element
+    // but NOT its drawn pixel buffer, so html-to-image renders a blank white
+    // square. Grab the source canvas's data URL from the live DOM, build an
+    // <img> with it, and swap it into the clone.
+    const sourceCanvases = Array.from(node.querySelectorAll("canvas"));
+    const clonedCanvases = Array.from(clone.querySelectorAll("canvas"));
+    for (let i = 0; i < clonedCanvases.length && i < sourceCanvases.length; i++) {
+      const src = sourceCanvases[i];
+      const dst = clonedCanvases[i];
+      try {
+        const dataUrl = src.toDataURL("image/png");
+        const img = document.createElement("img");
+        img.src = dataUrl;
+        img.style.cssText = dst.getAttribute("style") || "";
+        img.style.width = "100%";
+        img.style.height = "auto";
+        img.style.aspectRatio = "1/1";
+        img.className = dst.className;
+        dst.replaceWith(img);
+      } catch {
+        // If the canvas is tainted or empty just leave the blank; better a
+        // blank QR than a failed export.
+      }
+    }
+
+    // Fix the "DIGITAL FIGHTER PASSPORT" banner. The second word lives in a
+    // <span class="text-white"> and relies on Tailwind's text-white rule. In
+    // some export paths the class doesn't resolve on the detached clone and
+    // the span inherits the parent's dark color on a gold background → it
+    // vanishes. Force the color inline on every span inside the banner.
+    const bannerSpans = clone.querySelectorAll<HTMLElement>("header .text-white, header span");
+    bannerSpans.forEach((s) => {
+      s.style.color = "#ffffff";
+      if (!s.style.textShadow) s.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)";
+    });
+
     // Preserve pixel-perfect image dimensions — copy portrait src so the
     // cloned <img> reloads cleanly.
     try {

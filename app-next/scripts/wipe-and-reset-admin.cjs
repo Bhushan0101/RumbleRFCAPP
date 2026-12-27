@@ -36,7 +36,9 @@ async function main() {
     process.exit(1);
   }
 
-  const email = process.env.WIPE_ADMIN_EMAIL;
+  // NextAuth lowercases submitted emails before lookup, so the stored
+  // email must also be lowercase or every login attempt fails to match.
+  const email = (process.env.WIPE_ADMIN_EMAIL || "").trim().toLowerCase();
   const password = process.env.WIPE_ADMIN_PASSWORD;
   const name = process.env.WIPE_ADMIN_NAME || "WUCO Admin";
   if (!email || !password) {
