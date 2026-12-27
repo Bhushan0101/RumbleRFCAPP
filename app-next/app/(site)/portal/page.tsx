@@ -435,11 +435,19 @@ async function AdminDashboard({ name }: { name: string }) {
           />
         </div>
 
-        <form action={signOutAction}>
-          <button className="text-xs text-muted hover:text-white underline">
-            Sign out
-          </button>
-        </form>
+        <div className="flex flex-wrap items-center gap-4 pt-4">
+          <Link
+            href="/portal/change-password"
+            className="text-xs text-muted hover:text-white underline"
+          >
+            Change password
+          </Link>
+          <form action={signOutAction}>
+            <button className="text-xs text-muted hover:text-white underline">
+              Sign out
+            </button>
+          </form>
+        </div>
       </Container>
     </>
   );
@@ -917,6 +925,12 @@ async function FighterDashboard({ userId, name }: { userId: number; name: string
         )}
 
         <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-border">
+          <Link
+            href="/portal/change-password"
+            className="text-xs text-muted hover:text-white underline"
+          >
+            Change password
+          </Link>
           <form action={signOutAction}>
             <button className="text-xs text-muted hover:text-white underline">
               Sign out
