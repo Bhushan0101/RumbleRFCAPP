@@ -139,10 +139,15 @@ export function PassportExportBar({
     // some export paths the class doesn't resolve on the detached clone and
     // the span inherits the parent's dark color on a gold background → it
     // vanishes. Force the color inline on every span inside the banner.
+    // Also force whitespace-nowrap on the banner <p> so it stays on one line
+    // in the export even if the cloned Tailwind class fails to resolve.
     const bannerSpans = clone.querySelectorAll<HTMLElement>("header .text-white, header span");
     bannerSpans.forEach((s) => {
       s.style.color = "#ffffff";
       if (!s.style.textShadow) s.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)";
+    });
+    clone.querySelectorAll<HTMLElement>("header p").forEach((p) => {
+      p.style.whiteSpace = "nowrap";
     });
 
     // Preserve pixel-perfect image dimensions — copy portrait src so the

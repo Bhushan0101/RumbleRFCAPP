@@ -193,7 +193,7 @@ export function PassportCard({ data }: { data: Data }) {
               <polygon points="14,12 24,4 24,20" opacity="0.7" />
             </svg>
             <div
-              className="px-5 md:px-8 py-1.5 md:py-2 rounded-md"
+              className="px-4 md:px-8 py-1.5 md:py-2 rounded-md"
               style={{
                 background: "linear-gradient(180deg, #D8B875 0%, #C8A45A 55%, #8a6d2f 100%)",
                 boxShadow: "0 3px 10px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.3)",
@@ -201,7 +201,7 @@ export function PassportCard({ data }: { data: Data }) {
               }}
             >
               <p
-                className="font-display font-black text-base md:text-2xl tracking-[0.1em]"
+                className="font-display font-black text-sm md:text-2xl tracking-[0.1em] whitespace-nowrap"
                 style={{ color: "#06261D" }}
               >
                 DIGITAL FIGHTER{" "}
