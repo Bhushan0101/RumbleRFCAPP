@@ -64,6 +64,7 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
   const [stepError, setStepError] = React.useState<string>("");
   const [gymChoice, setGymChoice] = React.useState<string>("");
   const [gymNameNew, setGymNameNew] = React.useState<string>("");
+  const [division, setDivision] = React.useState<string>("");
   const allConsentsOk = acceptTerms && acceptPrivacy && acceptAccuracy;
   const submitIntent = React.useRef(false);
   const formRef = React.useRef<HTMLFormElement>(null);
@@ -72,6 +73,9 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
   const effectivePrimary = primary || selected[0] || "";
   const divisions = divisionsFor(gender, effectivePrimary);
   const divisionReady = divisions.length > 0;
+  // If the gendered/discipline choice changes the valid list, drop a stale
+  // division silently rather than submit something invalid.
+  const safeDivision = divisions.some((d) => d.id === division) ? division : "";
 
   // Serialize discipline grid including W-L-D so the server action can
   // persist declared records per discipline (primary mirrors onto Athlete).
@@ -133,6 +137,20 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
       }
     }
     if (current === 3) {
+      const dobInput = form.querySelector<HTMLInputElement>('input[name="date_of_birth"]');
+      if (!dobInput || !dobInput.value) {
+        setStepError("Enter your date of birth.");
+        const firstDaySelect = form.querySelector(
+          'select[aria-label="Day"]',
+        ) as HTMLSelectElement | null;
+        if (firstDaySelect) {
+          firstDaySelect.focus();
+          try {
+            firstDaySelect.scrollIntoView({ behavior: "smooth", block: "center" });
+          } catch {}
+        }
+        return false;
+      }
       if (!gymChoice) {
         setStepError("Pick your gym from the list — or choose \"My gym isn't listed\".");
         return false;
@@ -445,8 +463,8 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
             name="division"
             required
             disabled={!divisionReady}
-            defaultValue=""
-            key={`${gender}:${effectivePrimary}`}
+            value={safeDivision}
+            onChange={(e) => setDivision(e.target.value)}
             className="w-full px-4 py-3 bg-bg border border-border text-white focus:border-gold outline-none rounded-lg disabled:opacity-50"
           >
             <option value="" disabled>
@@ -462,6 +480,29 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
             </span>
           )}
         </label>
+        {safeDivision === "OTHER" && (
+          <label className="block">
+            <span className="block font-display text-xs tracking-wider text-gold uppercase mb-1.5">
+              Your weight <span className="text-red-400 ml-1">*</span>
+            </span>
+            <input
+              name="custom_weight"
+              type="text"
+              required
+              maxLength={40}
+              placeholder="e.g. 68 kg or 150 lbs"
+              className="w-full px-4 py-3 bg-bg border border-border text-white focus:border-gold outline-none rounded-lg"
+            />
+            <span className="text-xs text-muted mt-1 block">
+              Shown on your public fighter profile.
+            </span>
+            {state.errors?.custom_weight && (
+              <span className="text-red-400 text-xs mt-1 block">
+                {state.errors.custom_weight.join(", ")}
+              </span>
+            )}
+          </label>
+        )}
       </div>
 
       <div hidden={step !== 3} className="space-y-4">
@@ -902,13 +943,14 @@ function DobField({ errors }: { errors?: string[] }) {
   return (
     <div className="block">
       <span className="block font-display text-xs tracking-wider text-gold uppercase mb-1.5">
-        Date of birth
+        Date of birth <span className="text-red-400 ml-1">*</span>
       </span>
       <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
         <select
           value={day}
           onChange={(e) => setDay(e.target.value)}
           aria-label="Day"
+          required
           className={selectClass}
         >
           <option value="">Day</option>
@@ -920,6 +962,7 @@ function DobField({ errors }: { errors?: string[] }) {
           value={month}
           onChange={(e) => setMonth(e.target.value)}
           aria-label="Month"
+          required
           className={selectClass}
         >
           <option value="">Month</option>
@@ -931,6 +974,7 @@ function DobField({ errors }: { errors?: string[] }) {
           value={year}
           onChange={(e) => setYear(e.target.value)}
           aria-label="Year"
+          required
           className={selectClass}
         >
           <option value="">Year</option>
@@ -941,7 +985,7 @@ function DobField({ errors }: { errors?: string[] }) {
       </div>
       <input type="hidden" name="date_of_birth" value={value} />
       <span className="text-xs text-muted mt-1 block">
-        Used to confirm J-Class eligibility.
+        Required. Used to confirm J-Class eligibility.
       </span>
       {errors && (
         <span className="text-red-400 text-xs mt-1 block">{errors.join(", ")}</span>

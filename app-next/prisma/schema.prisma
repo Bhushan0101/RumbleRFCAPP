@@ -99,6 +99,12 @@ model Athlete {
   martialArt   String   @default("")
   gender       String   @default("")   // 'male' | 'female' | ''
   dateOfBirth  String   @default("")   // ISO yyyy-mm-dd; optional at signup
+  // Free-text weight shown when division = "OTHER". Empty otherwise.
+  customWeight String   @default("")
+  // Free-text gym name the fighter typed at signup when the club wasn't on
+  // WUCO yet, OR entered later as a self-serve "not-listed" choice. Shown on
+  // the passport + public profile until an admin links a real `Gym` row.
+  pendingGymName String @default("")
   declaredWins   Int    @default(0)
   declaredLosses Int    @default(0)
   declaredDraws  Int    @default(0)

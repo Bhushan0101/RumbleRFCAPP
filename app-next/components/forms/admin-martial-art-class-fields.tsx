@@ -29,13 +29,17 @@ type Row = {
 export function AdminMartialArtClassFields({
   initialGender,
   initialDivision,
+  initialCustomWeight = "",
   initialDisciplines,
 }: {
   initialGender: string;
   initialDivision: string;
+  initialCustomWeight?: string;
   initialDisciplines: InitialDiscipline[];
 }) {
   const [gender, setGender] = React.useState<string>(initialGender);
+  const [division, setDivision] = React.useState<string>(initialDivision);
+  const [customWeight, setCustomWeight] = React.useState<string>(initialCustomWeight);
   const [rows, setRows] = React.useState<Record<string, Row>>(() => {
     const out: Record<string, Row> = {};
     for (const d of initialDisciplines) {
@@ -115,9 +119,9 @@ export function AdminMartialArtClassFields({
         </span>
         <select
           name="division"
-          defaultValue={initialDivision}
+          value={division}
+          onChange={(e) => setDivision(e.target.value)}
           disabled={!divisionReady}
-          key={`${gender}:${effectivePrimary}`}
           className="w-full mt-1 px-3 py-2 bg-bg border border-border text-white text-sm disabled:opacity-50"
         >
           <option value="">
@@ -128,6 +132,22 @@ export function AdminMartialArtClassFields({
           ))}
         </select>
       </label>
+      {division === "OTHER" && (
+        <label className="block">
+          <span className="font-display text-[10px] tracking-wider text-gold uppercase">
+            Custom weight
+          </span>
+          <input
+            name="custom_weight"
+            type="text"
+            value={customWeight}
+            onChange={(e) => setCustomWeight(e.target.value)}
+            maxLength={40}
+            placeholder="e.g. 68 kg"
+            className="w-full mt-1 px-3 py-2 bg-bg border border-border text-white text-sm"
+          />
+        </label>
+      )}
 
       <div className="col-span-full">
         <p className="font-display text-[10px] tracking-wider text-gold uppercase mb-2">

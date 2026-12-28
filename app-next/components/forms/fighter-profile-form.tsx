@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { updateOwnProfile, type ProfileState } from "@/app/actions/profile";
+import { DobPicker } from "@/components/forms/dob-picker";
 
 const initial: ProfileState = { ok: false, message: "" };
 
@@ -13,6 +14,7 @@ export function FighterProfileForm({
   initialInstagram,
   initialFacebook,
   initialTiktok,
+  initialDob,
 }: {
   initialName: string;
   initialNickname: string;
@@ -21,10 +23,12 @@ export function FighterProfileForm({
   initialInstagram: string;
   initialFacebook: string;
   initialTiktok: string;
+  initialDob: string;
 }) {
   const [state, action, pending] = useActionState(updateOwnProfile, initial);
+  const needsDob = !initialDob;
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} className="space-y-4" id="profile-form">
       {state.message && (
         <p
           className={`p-3 border text-sm rounded-lg ${
@@ -39,6 +43,23 @@ export function FighterProfileForm({
       <F name="name" label="Full name" defaultValue={initialName} required />
       <F name="nickname" label="Nickname" defaultValue={initialNickname} />
       <F name="country" label="Country" defaultValue={initialCountry} />
+
+      {needsDob && (
+        <div
+          id="profile-dob"
+          className="border-2 border-gold/60 bg-gold/5 rounded-xl p-4"
+        >
+          <p className="font-display text-xs tracking-wider text-gold uppercase mb-2">
+            Add your date of birth
+          </p>
+          <p className="text-xs text-muted mb-3">
+            Date of birth is now required for every WUCO fighter. Please add
+            yours — you only need to do this once.
+          </p>
+          <DobPicker name="date_of_birth" required />
+        </div>
+      )}
+
       <label className="block">
         <span className="font-display text-xs tracking-wider text-gold uppercase mb-1.5 block">
           Biography

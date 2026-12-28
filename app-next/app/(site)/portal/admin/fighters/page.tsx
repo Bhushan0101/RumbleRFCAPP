@@ -213,6 +213,7 @@ export default async function AdminFightersPage({
                             portraitUrl: a.athlete.portraitUrl,
                             gender: a.athlete.gender,
                             division: a.athlete.division,
+                            customWeight: a.athlete.customWeight,
                             biography: a.athlete.biography,
                             instagramHandle: a.athlete.instagramHandle,
                             facebookUrl: a.athlete.facebookUrl,
@@ -346,16 +347,23 @@ function ApplicationDetails({ app }: { app: AppWithExtras }) {
   })();
 
   // Gym and coach names captured at registration live in `FighterProfile.reviewNote`
-  // as "Gym: <name> · Coach: <name> · Record note: …". The relational FighterProfile.gym
-  // and .coach only populate later if an admin links the fighter to a Gym/Coach record.
-  // Parse the typed names out of reviewNote for display.
+  // when the application is still pending. After approval the admin's review note
+  // overwrites that string, so we also look at the immutable "submitted"
+  // ApplicationAudit note, which preserves "Gym: …. Coach: ….".
+  const signupSources = [app.reviewNote, submittedAudit?.note ?? ""];
   const typedGym = (() => {
-    const m = app.reviewNote.match(/Gym:\s*([^·]+?)(?:\s*·|$)/);
-    return m ? m[1].trim() : "";
+    for (const src of signupSources) {
+      const m = src.match(/Gym:\s*([^·.]+?)(?:\s*·|\.|$)/);
+      if (m) return m[1].trim();
+    }
+    return "";
   })();
   const typedCoach = (() => {
-    const m = app.reviewNote.match(/Coach:\s*([^·]+?)(?:\s*·|$)/);
-    return m ? m[1].trim() : "";
+    for (const src of signupSources) {
+      const m = src.match(/Coach:\s*([^·.]+?)(?:\s*·|\.|$)/);
+      if (m) return m[1].trim();
+    }
+    return "";
   })();
   const gymDisplay = app.gym?.name ?? typedGym;
   const coachDisplay = app.coach?.name ?? typedCoach;

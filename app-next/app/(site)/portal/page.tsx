@@ -469,6 +469,12 @@ async function FighterDashboard({ userId, name }: { userId: number; name: string
     },
   });
 
+  const pendingJoinCount = profile
+    ? await prisma.gymJoinRequest.count({
+        where: { userId, status: "pending" },
+      })
+    : 0;
+
   const openTickets = await prisma.supportTicket.count({
     where: { userId, status: { in: ["open", "processing", "pending_close"] } },
   });
@@ -531,6 +537,60 @@ async function FighterDashboard({ userId, name }: { userId: number; name: string
               : "No fighter profile linked to your account."}
       </PageHeader>
       <Container className="py-10 space-y-8">
+        {/* DOB missing — persistent banner until the fighter fills it in. */}
+        {profile && isApproved && !profile.athlete.dateOfBirth && (
+          <div
+            role="alert"
+            className="border-2 border-gold bg-gold/10 rounded-2xl p-4 md:p-5 flex items-start gap-3"
+          >
+            <span className="font-display text-gold text-lg leading-none mt-0.5">!</span>
+            <div className="flex-1">
+              <p className="font-display text-sm text-gold tracking-wider uppercase">
+                Update your date of birth
+              </p>
+              <p className="text-xs text-white/85 mt-1">
+                Date of birth is now mandatory for every WUCO fighter. Please
+                add yours on your profile — this message will stay until you do.
+              </p>
+            </div>
+            <Link
+              href="/portal/profile#profile-dob"
+              className="shrink-0 bg-gold text-bg px-3 py-1.5 text-xs font-display tracking-wider uppercase rounded-full hover:bg-gold-hi"
+            >
+              Add now
+            </Link>
+          </div>
+        )}
+
+        {/* Club missing — same pattern, until they pick one or enter free text. */}
+        {profile &&
+          isApproved &&
+          !profile.gymId &&
+          !profile.athlete.pendingGymName &&
+          pendingJoinCount === 0 && (
+            <div
+              role="alert"
+              className="border-2 border-gold bg-gold/10 rounded-2xl p-4 md:p-5 flex items-start gap-3"
+            >
+              <span className="font-display text-gold text-lg leading-none mt-0.5">!</span>
+              <div className="flex-1">
+                <p className="font-display text-sm text-gold tracking-wider uppercase">
+                  Add your club
+                </p>
+                <p className="text-xs text-white/85 mt-1">
+                  Your passport and public profile currently show no club.
+                  Pick one on your profile — this stays until you do.
+                </p>
+              </div>
+              <Link
+                href="/portal/profile#profile-club"
+                className="shrink-0 bg-gold text-bg px-3 py-1.5 text-xs font-display tracking-wider uppercase rounded-full hover:bg-gold-hi"
+              >
+                Add now
+              </Link>
+            </div>
+          )}
+
         {/* Profile completeness */}
         {profile && isApproved && (
           <div className="bg-surface border border-border rounded-2xl p-5">

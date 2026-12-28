@@ -21,6 +21,7 @@ export type FighterEditInitial = {
     portraitUrl: string | null;
     gender: string | null;
     division: string | null;
+    customWeight: string;
     biography: string | null;
     instagramHandle: string;
     facebookUrl: string;
@@ -242,6 +243,7 @@ export function FighterEditModal({
                     <AdminMartialArtClassFields
                       initialGender={fighter.athlete.gender ?? ""}
                       initialDivision={fighter.athlete.division ?? ""}
+                      initialCustomWeight={fighter.athlete.customWeight ?? ""}
                       initialDisciplines={fighter.athlete.disciplines}
                     />
                     <Row>

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { FighterProfileForm } from "@/components/forms/fighter-profile-form";
-import { RequestCorrectionButton } from "@/components/forms/request-correction-button";
+import { ClubSwitcher } from "@/components/forms/club-switcher";
 import { PortraitCardControls } from "@/components/forms/portrait-card-controls";
 import { FighterGalleryForm } from "@/components/forms/fighter-gallery-form";
 import { InjuriesForm } from "@/components/forms/injuries-form";
@@ -68,6 +68,13 @@ export default async function MyProfilePage() {
     redirect("/portal/pending");
   }
 
+  // Active clubs for the ClubSwitcher picker, loaded once per request.
+  const allGyms = await prisma.gym.findMany({
+    where: { status: "active" },
+    select: { id: true, name: true, city: true },
+    orderBy: { name: "asc" },
+  });
+
   const isApproved = profile.approvalStatus === "approved";
   const hasPortrait = !!profile.athlete.portraitUrl;
   const injuryAnswered = !!profile.injuryAnsweredAt;
@@ -101,6 +108,58 @@ export default async function MyProfilePage() {
         >
           ← Back to dashboard
         </Link>
+
+        {isApproved && !profile.athlete.dateOfBirth && (
+          <div
+            role="alert"
+            className="mb-6 border-2 border-gold bg-gold/10 rounded-2xl p-4 md:p-5 flex items-start gap-3"
+          >
+            <span className="font-display text-gold text-lg leading-none mt-0.5">!</span>
+            <div className="flex-1">
+              <p className="font-display text-sm text-gold tracking-wider uppercase">
+                Update your date of birth
+              </p>
+              <p className="text-xs text-white/85 mt-1">
+                Date of birth is now mandatory for every WUCO fighter. Please
+                add yours below — this message will stay until you do.
+              </p>
+            </div>
+            <a
+              href="#profile-dob"
+              className="shrink-0 bg-gold text-bg px-3 py-1.5 text-xs font-display tracking-wider uppercase rounded-full hover:bg-gold-hi"
+            >
+              Add now
+            </a>
+          </div>
+        )}
+
+        {isApproved &&
+          !profile.gymId &&
+          !profile.athlete.pendingGymName &&
+          pendingJoinRequests.length === 0 && (
+            <div
+              role="alert"
+              className="mb-6 border-2 border-gold bg-gold/10 rounded-2xl p-4 md:p-5 flex items-start gap-3"
+            >
+              <span className="font-display text-gold text-lg leading-none mt-0.5">!</span>
+              <div className="flex-1">
+                <p className="font-display text-sm text-gold tracking-wider uppercase">
+                  Add your club
+                </p>
+                <p className="text-xs text-white/85 mt-1">
+                  Your passport and public profile currently show no club.
+                  Pick a listed WUCO club (admin approves) or enter your gym&apos;s
+                  name if it isn&apos;t listed yet.
+                </p>
+              </div>
+              <a
+                href="#profile-club"
+                className="shrink-0 bg-gold text-bg px-3 py-1.5 text-xs font-display tracking-wider uppercase rounded-full hover:bg-gold-hi"
+              >
+                Add now
+              </a>
+            </div>
+          )}
 
         {isApproved && (
           <div className="bg-surface border border-border rounded-2xl p-5 mb-6">
@@ -175,7 +234,7 @@ export default async function MyProfilePage() {
                 )}
               </p>
               <p className="text-xs text-muted">
-                {divisionDisplayName(profile.athlete.gender, profile.athlete.division) || "—"} · {profile.athlete.country}
+                {divisionDisplayName(profile.athlete.gender, profile.athlete.division, profile.athlete.customWeight) || "—"} · {profile.athlete.country}
               </p>
               {profile.athlete.disciplines.length > 1 && (
                 <ul className="mt-3 space-y-1 text-[11px] border-t border-border pt-3">
@@ -236,7 +295,6 @@ export default async function MyProfilePage() {
               <Trophy className="size-4" />
               View rankings
             </Link>
-            <RequestCorrectionButton />
           </aside>
 
           <div className="space-y-6">
@@ -294,23 +352,25 @@ export default async function MyProfilePage() {
             )}
 
             {isApproved && (
-              <section className="bg-surface border border-border rounded-2xl p-5 md:p-6">
+              <section id="profile-club" className="bg-surface border border-border rounded-2xl p-5 md:p-6">
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div>
                     <h2 className="font-display text-xl text-white tracking-wider">
                       Your club
                     </h2>
                     <p className="text-xs text-muted mt-1">
-                      Your gym affiliation on W.U.C.O. You can change this any
-                      time.
+                      Your gym affiliation on W.U.C.O. You can leave any time;
+                      joining a listed club needs the coach to approve.
                     </p>
                   </div>
-                  <Link
-                    href="/clubs"
-                    className="shrink-0 text-xs text-gold font-display tracking-wider underline hover:text-gold-hi"
-                  >
-                    Browse clubs →
-                  </Link>
+                  <ClubSwitcher
+                    currentGymId={profile.gymId}
+                    currentGymName={profile.gym?.name ?? ""}
+                    pendingGymName={profile.athlete.pendingGymName}
+                    hasPendingJoin={pendingJoinRequests.length > 0}
+                    pendingJoinGymName={pendingJoinRequests[0]?.gym.name ?? ""}
+                    gyms={allGyms}
+                  />
                 </div>
                 {profile.gym ? (
                   <div className="flex items-center justify-between gap-3 border border-border rounded-lg px-4 py-3">
@@ -333,10 +393,20 @@ export default async function MyProfilePage() {
                       </Link>
                     )}
                   </div>
+                ) : profile.athlete.pendingGymName ? (
+                  <div className="border border-gold/40 bg-gold/5 rounded-lg px-4 py-3">
+                    <p className="font-display text-white tracking-wider">
+                      {profile.athlete.pendingGymName}
+                    </p>
+                    <p className="text-[11px] text-muted mt-0.5">
+                      Awaiting WUCO onboarding — shown on your passport in the
+                      meantime.
+                    </p>
+                  </div>
                 ) : (
                   <p className="text-sm text-muted border border-dashed border-border rounded-lg px-4 py-3">
-                    You&apos;re not affiliated with a club yet. Browse clubs and
-                    ask to join — the club admin approves.
+                    You&apos;re not affiliated with a club yet. Use{" "}
+                    <span className="text-gold">Add your club</span> above.
                   </p>
                 )}
                 {pendingJoinRequests.length > 0 && (
@@ -372,6 +442,7 @@ export default async function MyProfilePage() {
                 initialInstagram={profile.athlete.instagramHandle ?? ""}
                 initialFacebook={profile.athlete.facebookUrl ?? ""}
                 initialTiktok={profile.athlete.tiktokHandle ?? ""}
+                initialDob={profile.athlete.dateOfBirth ?? ""}
               />
             </section>
 

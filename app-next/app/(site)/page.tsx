@@ -4,6 +4,8 @@ import { RankingsPanel, type RankingRow } from "@/components/site/rankings-panel
 import { EventsPanel } from "@/components/site/events-panel";
 import { ActionCards } from "@/components/site/action-cards";
 import { StatsBar } from "@/components/site/stats-bar";
+import { ContactCta } from "@/components/site/contact-cta";
+import { FighterCountFeature } from "@/components/site/fighter-count-feature";
 import { Container } from "@/components/ui/container";
 import { prisma } from "@/lib/prisma";
 
@@ -40,7 +42,9 @@ export default async function HomePage() {
         </Container>
       </section>
       <ActionCards />
+      <FighterCountFeature />
       <StatsBar />
+      <ContactCta />
     </>
   );
 }

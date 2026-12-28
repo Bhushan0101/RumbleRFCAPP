@@ -69,6 +69,7 @@ const fighterEditSchema = z
     gender: z.enum(GENDER_IDS).optional().default(""),
     disciplines: disciplinesSchema,
     division: z.string().max(120).optional().default(""),
+    custom_weight: z.string().max(40).optional().default(""),
     country: z.string().max(60).optional().default(""),
     biography: z.string().max(4000).optional().default(""),
     date_of_birth: z
@@ -194,6 +195,7 @@ export async function updateFighter(
           martialArt: primary?.martial_art ?? "",
           classCode: primary?.class_code || null,
           division: parsed.division,
+          customWeight: parsed.division === "OTHER" ? parsed.custom_weight.trim() : "",
           country: parsed.country,
           biography: parsed.biography,
           dateOfBirth: parsed.date_of_birth,

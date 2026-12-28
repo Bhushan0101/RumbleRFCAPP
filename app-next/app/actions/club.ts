@@ -106,9 +106,25 @@ export async function requestClubJoin(
       },
     });
   }
+  // Fighter is picking a listed gym — any free-text pending name is now stale.
+  if (profile.athlete.pendingGymName) {
+    await prisma.athlete.update({
+      where: { id: profile.athleteId },
+      data: { pendingGymName: "" },
+    });
+  }
 
   // Notify club owner (if any) + copy admin for visibility.
   if (gym.owner?.email) {
+    await prisma.notification.create({
+      data: {
+        userId: gym.owner.id,
+        kind: "club_join_request",
+        title: `${profile.athlete.name} wants to join ${gym.name}`,
+        body: message || "Review the request in your club portal.",
+        link: "/portal/club",
+      },
+    });
     await sendMail({
       to: gym.owner.email,
       subject: `New fighter join request: ${profile.athlete.name}`,
@@ -180,17 +196,36 @@ export async function reviewClubJoinRequest(formData: FormData) {
       // Link the fighter's profile to this gym.
       const profile = await tx.fighterProfile.findFirst({
         where: { userId: req.userId },
+        include: { athlete: { select: { pendingGymName: true, id: true } } },
       });
       if (profile) {
         await tx.fighterProfile.update({
           where: { athleteId: profile.athleteId },
           data: { gymId: req.gymId },
         });
+        if (profile.athlete.pendingGymName) {
+          await tx.athlete.update({
+            where: { id: profile.athlete.id },
+            data: { pendingGymName: "" },
+          });
+        }
       }
     }
   });
 
-  // Notify the fighter.
+  // Notify the fighter (in-app + email).
+  await prisma.notification.create({
+    data: {
+      userId: req.userId,
+      kind: "club_join_result",
+      title:
+        d.decision === "approved"
+          ? `${req.gym.name} approved your join request`
+          : `${req.gym.name} declined your join request`,
+      body: d.note || "",
+      link: "/portal/profile",
+    },
+  });
   await sendMail({
     to: req.user.email,
     subject: `W.U.C.O: your club join request was ${d.decision}`,

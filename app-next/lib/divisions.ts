@@ -50,6 +50,11 @@ const WOMENS_DIVISIONS: readonly DivisionOption[] = WOMENS_WEIGHTS.map((w) => ({
   kg: w.kg,
 }));
 
+// Sentinel id for free-text weight ("Other"). The display name is overridden
+// per-athlete by Athlete.customWeight.
+export const DIVISION_OTHER = "OTHER";
+const OTHER_DIVISION: DivisionOption = { id: DIVISION_OTHER, name: "Other (specify)", kg: null };
+
 // Legacy placeholders used for MMA until WUCO publishes those classes.
 const LEGACY_DIVISIONS: readonly DivisionOption[] = [
   { id: "MMA-Featherweight", name: "Featherweight", kg: null },
@@ -62,6 +67,7 @@ export const ALL_DIVISIONS: readonly DivisionOption[] = [
   ...MENS_DIVISIONS,
   ...WOMENS_DIVISIONS,
   ...LEGACY_DIVISIONS,
+  OTHER_DIVISION,
 ];
 
 export function divisionsFor(
@@ -69,9 +75,9 @@ export function divisionsFor(
   martialArt: string | undefined | null,
 ): readonly DivisionOption[] {
   // MMA still uses the legacy placeholders — gender irrelevant.
-  if (martialArt === "mma") return LEGACY_DIVISIONS;
-  if (gender === "male") return MENS_DIVISIONS;
-  if (gender === "female") return WOMENS_DIVISIONS;
+  if (martialArt === "mma") return [...LEGACY_DIVISIONS, OTHER_DIVISION];
+  if (gender === "male") return [...MENS_DIVISIONS, OTHER_DIVISION];
+  if (gender === "female") return [...WOMENS_DIVISIONS, OTHER_DIVISION];
   return [];
 }
 
@@ -81,17 +87,23 @@ export function isValidDivision(
   divisionId: string | undefined | null,
 ): boolean {
   if (!divisionId) return false;
+  if (divisionId === DIVISION_OTHER) return true;
   return divisionsFor(gender, martialArt).some((d) => d.id === divisionId);
 }
 
 // Display name for a division id. If gender is known, prefer the gendered
 // lookup; otherwise fall back to a search across every list so legacy data
-// still renders. Returns the raw id if nothing matches.
+// still renders. Returns the raw id if nothing matches. When the division is
+// the OTHER sentinel and a `customWeight` is provided, that value wins.
 export function divisionDisplayName(
   gender: string | undefined | null,
   divisionId: string | undefined | null,
+  customWeight?: string | null,
 ): string {
   if (!divisionId) return "";
+  if (divisionId === DIVISION_OTHER) {
+    return customWeight && customWeight.trim() ? customWeight.trim() : "Other";
+  }
   if (gender) {
     const found = divisionsFor(gender, null).find((d) => d.id === divisionId);
     if (found) return found.name;
@@ -104,8 +116,12 @@ export function divisionDisplayName(
 // for legacy divisions).
 export function divisionShortLabel(
   divisionId: string | undefined | null,
+  customWeight?: string | null,
 ): string {
   if (!divisionId) return "";
+  if (divisionId === DIVISION_OTHER) {
+    return customWeight && customWeight.trim() ? customWeight.trim() : "Other";
+  }
   const found = ALL_DIVISIONS.find((d) => d.id === divisionId);
   if (!found) return divisionId;
   if (found.kg == null) return found.name;

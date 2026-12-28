@@ -59,6 +59,9 @@ const nextConfig: NextConfig = {
   // in prerendered pages. Our app is auth-gated and reads from the DB on
   // every request; opt out for a simpler SSR model that just works.
   cacheComponents: false,
+  // Allow phone / LAN testing to use the dev server HMR websocket. Only used
+  // in `next dev`; ignored in production builds.
+  allowedDevOrigins: ["192.168.0.39"],
   // On Render / Cloudflare / Vercel behind a load balancer, the Origin header
   // of a server-action POST is the public URL but the proxy forwards it with
   // a different Host. Next.js 16 refuses the action unless we tell it the

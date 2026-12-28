@@ -86,6 +86,43 @@ export async function reviewFighter(
         },
       });
       if (p.decision === "approved") {
+        // Carry the gym the fighter picked at signup onto the profile so the
+        // passport + public profile actually show a club. Previously this
+        // only lived as a pending GymJoinRequest that nobody processed.
+        if (!profile.gymId) {
+          const joinReq = await tx.gymJoinRequest.findFirst({
+            where: { userId: profile.userId ?? -1, status: "pending" },
+            orderBy: { createdAt: "asc" },
+            select: { id: true, gymId: true },
+          });
+          if (joinReq) {
+            await tx.fighterProfile.update({
+              where: { athleteId: p.athlete_id },
+              data: { gymId: joinReq.gymId },
+            });
+            await tx.gymJoinRequest.update({
+              where: { id: joinReq.id },
+              data: {
+                status: "approved",
+                reviewedById: Number(admin.id),
+                reviewedAt: new Date(),
+                reviewNote: "Auto-approved with fighter approval",
+              },
+            });
+            // Pending free-text name is now redundant.
+            if (profile.athlete.pendingGymName) {
+              await tx.athlete.update({
+                where: { id: p.athlete_id },
+                data: { pendingGymName: "" },
+              });
+              profile.athlete.pendingGymName = "";
+            }
+            // Re-read so the notify email + passport mail pick up the club.
+            profile.gym = await tx.gym.findUnique({ where: { id: joinReq.gymId } });
+            profile.gymId = joinReq.gymId;
+          }
+        }
+
         const existing = await tx.fighterPassport.findUnique({
           where: { athleteId: p.athlete_id },
         });
@@ -140,7 +177,7 @@ export async function reviewFighter(
             : "—",
           record: `${profile.athlete.wins}-${profile.athlete.losses}-${profile.athlete.draws}`,
           nationality: profile.athlete.country,
-          club: profile.gym?.name ?? "",
+          club: profile.gym?.name || profile.athlete.pendingGymName || "",
         };
       }
     });

@@ -13,6 +13,11 @@ const profileSchema = z.object({
   instagram_handle: z.string().max(120).optional().default(""),
   facebook_url: z.string().max(240).optional().default(""),
   tiktok_handle: z.string().max(120).optional().default(""),
+  date_of_birth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date of birth.")
+    .optional()
+    .or(z.literal("")),
 });
 
 export type ProfileState = { ok: boolean; message: string };
@@ -29,11 +34,17 @@ export async function updateOwnProfile(
   }
   const profile = await prisma.fighterProfile.findFirst({
     where: { userId: session.user.id },
-    select: { athleteId: true },
+    select: { athleteId: true, athlete: { select: { dateOfBirth: true } } },
   });
   if (!profile) return { ok: false, message: "No fighter profile linked." };
 
   const d = parsed.data;
+  // Never clear a stored DOB from this form — only accept a new value when
+  // the field was previously blank. This is the retroactive-fill flow.
+  const dobToSave =
+    !profile.athlete.dateOfBirth && d.date_of_birth
+      ? d.date_of_birth
+      : profile.athlete.dateOfBirth;
   await prisma.$transaction([
     prisma.athlete.update({
       where: { id: profile.athleteId },
@@ -45,6 +56,7 @@ export async function updateOwnProfile(
         instagramHandle: d.instagram_handle.trim(),
         facebookUrl: d.facebook_url.trim(),
         tiktokHandle: d.tiktok_handle.trim(),
+        dateOfBirth: dobToSave,
       },
     }),
     prisma.portalUser.update({

@@ -4,13 +4,15 @@ import { Users, Building2, Calendar, BarChart3, Globe, ShieldCheck } from "lucid
 
 export async function StatsBar() {
   const [fighters, gyms, events] = await Promise.all([
-    prisma.athlete.count().catch(() => 0),
+    prisma.fighterProfile
+      .count({ where: { approvalStatus: "approved" } })
+      .catch(() => 0),
     prisma.gym.count({ where: { status: "active" } }).catch(() => 0),
     prisma.event.count().catch(() => 0),
   ]);
 
   const stats = [
-    { icon: Users, value: String(fighters || 0), label: "REGISTERED\nFIGHTERS" },
+    { icon: Users, value: String(fighters || 0), label: "APPROVED\nWUCO FIGHTERS" },
     { icon: Building2, value: String(gyms || 0), label: "AFFILIATED\nCLUBS" },
     { icon: Calendar, value: String(events || 0), label: "EVENTS\nSCHEDULED" },
     { icon: BarChart3, value: "10", label: "WEIGHT\nDIVISIONS" },

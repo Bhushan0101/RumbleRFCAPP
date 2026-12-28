@@ -22,7 +22,7 @@ export default async function FighterPage({ params }: { params: Params }) {
   const f = await prisma.athlete.findUnique({
     where: { id: Number(id) },
     include: {
-      profile: true,
+      profile: { include: { gym: true } },
       passport: true,
       rankings: true,
       disciplines: true,
@@ -71,8 +71,14 @@ export default async function FighterPage({ params }: { params: Params }) {
                 <dd className="text-white mt-1">{f.country || "—"}</dd>
               </div>
               <div>
+                <dt className="text-[10px] tracking-wider text-gold uppercase">Club</dt>
+                <dd className="text-white mt-1">
+                  {f.profile?.gym?.name || f.pendingGymName || "Independent"}
+                </dd>
+              </div>
+              <div>
                 <dt className="text-[10px] tracking-wider text-gold uppercase">Division</dt>
-                <dd className="text-white mt-1">{divisionDisplayName(f.gender, f.division) || "—"}</dd>
+                <dd className="text-white mt-1">{divisionDisplayName(f.gender, f.division, f.customWeight) || "—"}</dd>
               </div>
               {f.gender && (
                 <div>
@@ -139,7 +145,7 @@ export default async function FighterPage({ params }: { params: Params }) {
               </h2>
               <p className="text-sm text-muted leading-relaxed">
                 {f.biography ||
-                  `${f.name} is a ${classDisplayName(f.martialArt, f.classCode) || martialArtName(f.martialArt) || "WUCO"} fighter competing in ${divisionDisplayName(f.gender, f.division) || "—"}. More details will be added by their coach or the fighter directly from the member portal.`}
+                  `${f.name} is a ${classDisplayName(f.martialArt, f.classCode) || martialArtName(f.martialArt) || "WUCO"} fighter competing in ${divisionDisplayName(f.gender, f.division, f.customWeight) || "—"}. More details will be added by their coach or the fighter directly from the member portal.`}
               </p>
             </div>
             {f.rankings.length > 0 && (

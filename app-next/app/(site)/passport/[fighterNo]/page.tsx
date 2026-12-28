@@ -78,7 +78,10 @@ export default async function PassportPage({ params }: { params: Params }) {
     record: `${row.athlete.wins}-${row.athlete.losses}-${row.athlete.draws}`,
     status: statusLabel(approval),
     nationality: row.athlete.country || "Ireland",
-    club: row.athlete.profile?.gym?.name ?? "Independent",
+    club:
+      row.athlete.profile?.gym?.name ||
+      row.athlete.pendingGymName ||
+      "Independent",
     portraitUrl: row.athlete.portraitUrl ?? null,
     ranking: primaryRanking?.position ?? null,
     disciplines: disciplines.map((d) => ({

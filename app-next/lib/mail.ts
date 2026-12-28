@@ -25,7 +25,8 @@ export type MailCategory =
   | "verification_rejected"
   | "support_ticket_opened"
   | "support_ticket_reply"
-  | "support_ticket_status";
+  | "support_ticket_status"
+  | "contact_form";
 
 export const MAIL_ADMIN = process.env.WUCO_MAIL_ADMIN || "admin@wucoireland.ie";
 export const MAIL_INFO = process.env.WUCO_MAIL_INFO || "info@wucoireland.ie";

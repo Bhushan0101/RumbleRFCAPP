@@ -168,15 +168,16 @@ const registerSchema = z
     password: z.string().min(10).max(128),
     gender: z.enum(["male", "female"]),
     disciplines: disciplinesSchema,
-    // Gender-prefixed division id ("M-57kg", "F-55kg", "MMA-Lightweight").
+    // Gender-prefixed division id ("M-57kg", "F-55kg", "MMA-Lightweight") or
+    // the "OTHER" sentinel paired with a free-text `custom_weight`.
     division: z.string().min(1).max(120),
+    // Free-text weight required when division === "OTHER".
+    custom_weight: z.string().max(40).optional().default(""),
     country: z.string().min(1).max(60),
-    // Optional ISO yyyy-mm-dd. Admin may use for J-Class eligibility.
+    // ISO yyyy-mm-dd — mandatory for all new applications.
     date_of_birth: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional()
-      .or(z.literal("")),
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter your date of birth."),
     // Club picker: either an existing Gym id (as a stringified int) or the
     // literal "new" when the fighter types a name we don't have yet.
     gym_choice: z.string().min(1, "Pick your gym."),
@@ -231,6 +232,13 @@ const registerSchema = z
         code: z.ZodIssueCode.custom,
         path: ["division"],
         message: "Not a valid weight division for this gender and primary discipline.",
+      });
+    }
+    if (data.division === "OTHER" && !data.custom_weight.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["custom_weight"],
+        message: "Type your weight (e.g. 68 kg).",
       });
     }
     if (!isValidCountryName(data.country)) {
@@ -313,6 +321,8 @@ export async function registerFighter(
         name,
         gender: d.gender,
         division: d.division,
+        customWeight: d.division === "OTHER" ? d.custom_weight.trim() : "",
+        pendingGymName: selectedGymId ? "" : selectedGymName,
         country: d.country,
         classCode: primary.class_code,
         martialArt: primary.martial_art,
