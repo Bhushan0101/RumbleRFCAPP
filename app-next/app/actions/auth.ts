@@ -1,7 +1,7 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
+import { randomBytes } from "node:crypto";
 import { signIn, signOut } from "@/lib/auth";
 
 export type AuthState = { ok: boolean; message: string };
@@ -21,7 +21,9 @@ export async function signInAction(
     }
     throw e;
   }
-  redirect("/portal");
+  // Returning a confirmed state lets the public sign-in form record its
+  // anonymous conversion event before it transitions into the private portal.
+  return { ok: true, message: "Signed in." };
 }
 
 export async function signOutAction() {
@@ -36,7 +38,6 @@ const RESET_TOKEN_TTL_SECONDS = 10 * 60;
 
 function randomToken(bytes = 32): string {
   // URL-safe base64 of N random bytes. Node crypto is already on the server.
-  const { randomBytes } = require("node:crypto") as typeof import("node:crypto");
   return randomBytes(bytes)
     .toString("base64")
     .replace(/\+/g, "-")

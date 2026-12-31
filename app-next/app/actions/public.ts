@@ -126,6 +126,7 @@ import { hashPassword } from "@/lib/password";
 import {
   MARTIAL_ARTS,
   classesForMartialArt,
+  classUsesSplitRecord,
   martialArtRequiresClass,
   martialArtName,
   classDisplayName,
@@ -141,6 +142,9 @@ const disciplineRowSchema = z.object({
   wins: z.coerce.number().int().min(0).max(999).optional().default(0),
   losses: z.coerce.number().int().min(0).max(999).optional().default(0),
   draws: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_wins: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_losses: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_draws: z.coerce.number().int().min(0).max(999).optional().default(0),
   is_primary: z.boolean().optional().default(false),
 });
 
@@ -345,6 +349,9 @@ export async function registerFighter(
         wins: row.wins ?? 0,
         losses: row.losses ?? 0,
         draws: row.draws ?? 0,
+        proWins: classUsesSplitRecord(row.class_code) ? row.pro_wins ?? 0 : 0,
+        proLosses: classUsesSplitRecord(row.class_code) ? row.pro_losses ?? 0 : 0,
+        proDraws: classUsesSplitRecord(row.class_code) ? row.pro_draws ?? 0 : 0,
         isPrimary: row.is_primary ? 1 : 0,
       })),
     });
@@ -364,7 +371,7 @@ export async function registerFighter(
     const auditLines = d.disciplines
       .map(
         (r) =>
-          `${martialArtName(r.martial_art)}${r.is_primary ? " (primary)" : ""}: ${r.wins ?? 0}-${r.losses ?? 0}-${r.draws ?? 0}`,
+          `${martialArtName(r.martial_art)}${r.is_primary ? " (primary)" : ""}: amateur ${r.wins ?? 0}-${r.losses ?? 0}-${r.draws ?? 0}; pro ${r.pro_wins ?? 0}-${r.pro_losses ?? 0}-${r.pro_draws ?? 0}`,
       )
       .join("; ");
     await tx.applicationAudit.create({
@@ -398,9 +405,10 @@ export async function registerFighter(
     .map((r) => {
       const art = martialArtName(r.martial_art);
       const cls = r.class_code ? ` (${classDisplayName(r.martial_art, r.class_code)})` : "";
-      const rec = `${r.wins ?? 0}-${r.losses ?? 0}-${r.draws ?? 0}`;
+      const amateur = `${r.wins ?? 0}-${r.losses ?? 0}-${r.draws ?? 0}`;
+      const pro = `${r.pro_wins ?? 0}-${r.pro_losses ?? 0}-${r.pro_draws ?? 0}`;
       const tag = r.is_primary ? " [PRIMARY]" : "";
-      return `  • ${art}${cls}: ${rec}${tag}`;
+      return `  • ${art}${cls}: Amateur ${amateur}; Pro ${pro}${tag}`;
     })
     .join("\n");
 
@@ -420,7 +428,7 @@ export async function registerFighter(
       disciplines: d.disciplines.map((r) => ({
         name: martialArtName(r.martial_art),
         className: r.class_code ? classDisplayName(r.martial_art, r.class_code) : "—",
-        record: `${r.wins ?? 0}-${r.losses ?? 0}-${r.draws ?? 0}`,
+        record: `Amateur ${r.wins ?? 0}-${r.losses ?? 0}-${r.draws ?? 0}; Pro ${r.pro_wins ?? 0}-${r.pro_losses ?? 0}-${r.pro_draws ?? 0}`,
         isPrimary: !!r.is_primary,
       })),
     }),

@@ -54,6 +54,14 @@ export function martialArtRequiresClass(art: string | undefined | null): boolean
   return classesForMartialArt(art).length > 0;
 }
 
+/**
+ * C, B and A class fighters declare their professional and amateur records
+ * separately. Other class systems retain their existing single record.
+ */
+export function classUsesSplitRecord(classCode: string | undefined | null): boolean {
+  return classCode === "C" || classCode === "B" || classCode === "A";
+}
+
 export function martialArtName(id: string | undefined | null): string {
   if (!id) return "";
   const found = MARTIAL_ARTS.find((m) => m.id === id);

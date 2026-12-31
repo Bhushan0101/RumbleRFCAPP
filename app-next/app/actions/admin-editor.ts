@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import {
   MARTIAL_ARTS,
   classesForMartialArt,
+  classUsesSplitRecord,
   martialArtRequiresClass,
 } from "@/lib/martial-arts";
 import { isValidDivision } from "@/lib/divisions";
@@ -36,6 +37,9 @@ const disciplineRowSchema = z.object({
   wins: z.coerce.number().int().min(0).max(999).optional().default(0),
   losses: z.coerce.number().int().min(0).max(999).optional().default(0),
   draws: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_wins: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_losses: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_draws: z.coerce.number().int().min(0).max(999).optional().default(0),
   is_primary: z.boolean().optional().default(false),
 });
 
@@ -238,6 +242,9 @@ export async function updateFighter(
             wins: r.wins ?? 0,
             losses: r.losses ?? 0,
             draws: r.draws ?? 0,
+            proWins: classUsesSplitRecord(r.class_code) ? r.pro_wins ?? 0 : 0,
+            proLosses: classUsesSplitRecord(r.class_code) ? r.pro_losses ?? 0 : 0,
+            proDraws: classUsesSplitRecord(r.class_code) ? r.pro_draws ?? 0 : 0,
             isPrimary: r.is_primary ? 1 : 0,
           })),
         });

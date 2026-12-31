@@ -9,6 +9,7 @@ import {
   withdrawFromBout,
   type EventFlowState,
 } from "@/app/actions/event-flow";
+import { trackEvent } from "@/lib/analytics";
 
 const initial: EventFlowState = { ok: false, message: "" };
 
@@ -235,6 +236,7 @@ export function EventInterestBlock({
       </div>
       <button
         type="submit"
+        onClick={() => trackEvent("event_registration_click", { event_id: eventId })}
         disabled={pending}
         className="bg-gold text-bg px-5 py-2.5 font-display font-bold text-xs tracking-wider uppercase rounded-full hover:bg-gold-hi whitespace-nowrap disabled:opacity-60"
       >

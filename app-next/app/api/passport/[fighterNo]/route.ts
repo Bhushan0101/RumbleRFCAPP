@@ -29,24 +29,21 @@ export async function GET(
   if (status !== "approved" && status !== "suspended") {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  const primaryDiscipline =
+    row.athlete.disciplines.find((discipline) => discipline.isPrimary === 1) ??
+    row.athlete.disciplines[0];
   return NextResponse.json({
     fighter_no: row.fighterNo,
     issued_at: row.issuedAt.toISOString(),
     name: row.athlete.name,
     division: row.athlete.division,
-    class_code: row.athlete.classCode,
-    martial_art: row.athlete.martialArt,
-    record: `${row.athlete.wins}-${row.athlete.losses}-${row.athlete.draws}`,
-    disciplines: [...row.athlete.disciplines]
-      .sort((a, b) => b.isPrimary - a.isPrimary)
-      .map((d) => ({
-        martial_art: d.martialArt,
-        class_code: d.classCode,
-        wins: d.wins,
-        losses: d.losses,
-        draws: d.draws,
-        is_primary: d.isPrimary === 1,
-      })),
+    class_code: primaryDiscipline?.classCode ?? row.athlete.classCode,
+    martial_art: primaryDiscipline?.martialArt ?? row.athlete.martialArt,
+    amateur_record: `${row.athlete.wins}-${row.athlete.losses}-${row.athlete.draws}`,
+    professional_record:
+      primaryDiscipline && ["C", "B", "A"].includes(primaryDiscipline.classCode ?? "")
+        ? `${primaryDiscipline.proWins}-${primaryDiscipline.proLosses}-${primaryDiscipline.proDraws}`
+        : null,
     status: status === "approved" ? "Active" : "Suspended",
     nationality: row.athlete.country || "Ireland",
     club: row.athlete.profile?.gym?.name ?? "Independent",

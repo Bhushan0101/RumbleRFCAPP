@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, X, Trophy, Users, Building2, CalendarDays, UserPlus } from "lucide-react";
+import { setNavigationMethod, trackEvent } from "@/lib/analytics";
 
 const QUICK_LINKS = [
   { href: "/rankings", label: "National rankings", Icon: Trophy },
@@ -55,6 +56,9 @@ export function HeaderSearch() {
     e.preventDefault();
     const term = q.trim();
     if (!term) return;
+    // Search terms are deliberately never sent to analytics.
+    trackEvent("site_search", { search_location: "header" });
+    setNavigationMethod("search");
     setOpen(false);
     router.push(`/search?q=${encodeURIComponent(term)}`);
   }
@@ -93,6 +97,7 @@ export function HeaderSearch() {
           >
             <form
               onSubmit={submit}
+              data-analytics-search="header"
               className="p-3 border-b border-black/10 bg-[#f6f5f1] flex flex-col gap-2 sm:flex-row sm:items-center"
             >
               <div className="relative flex-1 min-w-0">

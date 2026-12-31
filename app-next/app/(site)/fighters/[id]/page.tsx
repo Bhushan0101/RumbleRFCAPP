@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
-import { martialArtName, classDisplayName, martialArtRequiresClass } from "@/lib/martial-arts";
+import { martialArtName, classDisplayName, classUsesSplitRecord, martialArtRequiresClass } from "@/lib/martial-arts";
 import { divisionDisplayName, genderName } from "@/lib/divisions";
 import { instagramUrl, facebookUrl, tiktokUrl } from "@/lib/socials";
 import { PhotoGallery } from "@/components/site/photo-gallery";
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: { params: Params }) {
 
 export default async function FighterPage({ params }: { params: Params }) {
   const { id } = await params;
-  const f = await prisma.athlete.findUnique({
+  const [session, f] = await Promise.all([auth(), prisma.athlete.findUnique({
     where: { id: Number(id) },
     include: {
       profile: { include: { gym: true } },
@@ -29,12 +30,20 @@ export default async function FighterPage({ params }: { params: Params }) {
       fightHistory: { orderBy: { fightDate: "desc" } },
       photos: { orderBy: { createdAt: "desc" } },
     },
-  });
+  })]);
   if (!f || f.profile?.approvalStatus !== "approved") notFound();
+
+  const canSeeWeightClass =
+    session?.user?.role === "admin" ||
+    session?.user?.role === "gym" ||
+    session?.user?.role === "coach" ||
+    session?.user?.role === "fighter";
 
   // Sort primary first.
   const disciplines = [...f.disciplines].sort((a, b) => b.isPrimary - a.isPrimary);
   const hasMulti = disciplines.length > 1;
+  const primaryDiscipline = disciplines.find((d) => d.isPrimary === 1) ?? disciplines[0];
+  const primaryHasSplitRecord = classUsesSplitRecord(primaryDiscipline?.classCode);
 
   return (
     <>
@@ -76,10 +85,12 @@ export default async function FighterPage({ params }: { params: Params }) {
                   {f.profile?.gym?.name || f.pendingGymName || "Independent"}
                 </dd>
               </div>
-              <div>
-                <dt className="text-[10px] tracking-wider text-gold uppercase">Division</dt>
-                <dd className="text-white mt-1">{divisionDisplayName(f.gender, f.division, f.customWeight) || "—"}</dd>
-              </div>
+              {canSeeWeightClass && (
+                <div>
+                  <dt className="text-[10px] tracking-wider text-gold uppercase">Division</dt>
+                  <dd className="text-white mt-1">{divisionDisplayName(f.gender, f.division, f.customWeight) || "—"}</dd>
+                </div>
+              )}
               {f.gender && (
                 <div>
                   <dt className="text-[10px] tracking-wider text-gold uppercase">Gender</dt>
@@ -87,10 +98,19 @@ export default async function FighterPage({ params }: { params: Params }) {
                 </div>
               )}
               <div>
-                <dt className="text-[10px] tracking-wider text-gold uppercase">Record (W–L–D)</dt>
-                <dd className="font-display text-xl text-white tracking-wider mt-1">
-                  {f.wins}–{f.losses}–{f.draws}
-                </dd>
+                <dt className="text-[10px] tracking-wider text-gold uppercase">
+                  {primaryHasSplitRecord ? "Fight records (W–L–D)" : "Record (W–L–D)"}
+                </dt>
+                {primaryHasSplitRecord ? (
+                  <dd className="mt-1 space-y-1 text-sm">
+                    <div className="flex justify-between gap-3 text-white"><span className="text-muted">Amateur</span><span className="font-display tracking-wider">{f.wins}–{f.losses}–{f.draws}</span></div>
+                    <div className="flex justify-between gap-3 text-white"><span className="text-muted">Professional</span><span className="font-display tracking-wider">{primaryDiscipline.proWins}–{primaryDiscipline.proLosses}–{primaryDiscipline.proDraws}</span></div>
+                  </dd>
+                ) : (
+                  <dd className="font-display text-xl text-white tracking-wider mt-1">
+                    {f.wins}–{f.losses}–{f.draws}
+                  </dd>
+                )}
               </div>
               {hasMulti && (
                 <div>
@@ -109,8 +129,10 @@ export default async function FighterPage({ params }: { params: Params }) {
                             </span>
                           )}
                         </span>
-                        <span className="text-[#cfe3d8]">
-                          {d.wins}-{d.losses}-{d.draws}
+                        <span className="text-[#cfe3d8] text-right">
+                          {classUsesSplitRecord(d.classCode) ? (
+                            <><span className="block">Amateur {d.wins}-{d.losses}-{d.draws}</span><span className="block">Pro {d.proWins}-{d.proLosses}-{d.proDraws}</span></>
+                          ) : `${d.wins}-${d.losses}-${d.draws}`}
                         </span>
                       </div>
                     ))}
@@ -145,7 +167,7 @@ export default async function FighterPage({ params }: { params: Params }) {
               </h2>
               <p className="text-sm text-muted leading-relaxed">
                 {f.biography ||
-                  `${f.name} is a ${classDisplayName(f.martialArt, f.classCode) || martialArtName(f.martialArt) || "WUCO"} fighter competing in ${divisionDisplayName(f.gender, f.division, f.customWeight) || "—"}. More details will be added by their coach or the fighter directly from the member portal.`}
+                  `${f.name} is a ${classDisplayName(f.martialArt, f.classCode) || martialArtName(f.martialArt) || "WUCO"} fighter${canSeeWeightClass ? ` competing in ${divisionDisplayName(f.gender, f.division, f.customWeight) || "—"}` : ""}. More details will be added by their coach or the fighter directly from the member portal.`}
               </p>
             </div>
             {f.rankings.length > 0 && (
@@ -156,7 +178,7 @@ export default async function FighterPage({ params }: { params: Params }) {
                 <ul className="space-y-2 text-sm">
                   {f.rankings.map((r) => (
                     <li key={r.id} className="flex justify-between text-white">
-                      <span>{divisionDisplayName(f.gender, r.division)}</span>
+                      <span>{canSeeWeightClass ? divisionDisplayName(f.gender, r.division) : "National ranking"}</span>
                       <span className="font-display text-gold">#{r.position}</span>
                     </li>
                   ))}

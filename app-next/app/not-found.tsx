@@ -2,10 +2,12 @@ import Link from "next/link";
 import { Container } from "@/components/ui/container";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
+import { AnalyticsEvent } from "@/components/site/analytics-event";
 
 export default function NotFound() {
   return (
     <>
+      <AnalyticsEvent name="not_found_view" />
       <SiteHeader />
       <main className="flex-1 flex items-center">
         <Container className="py-24 text-center">

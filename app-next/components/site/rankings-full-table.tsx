@@ -9,6 +9,7 @@ import { divisionDisplayName } from "@/lib/divisions";
 import { RankMedal } from "@/components/ui/rank-medal";
 import { requestFullRankings, requestExtraRankings } from "@/app/actions/support";
 import type { SupportState } from "@/app/actions/support";
+import { trackEvent } from "@/lib/analytics";
 
 export type RankingsFullRow = {
   id: number;
@@ -204,7 +205,11 @@ export function RankingsFullTable({
         {DISCIPLINE_FILTERS.map((d) => (
           <button
             key={d.id}
-            onClick={() => setDiscipline(d.id)}
+            onClick={() => {
+              setDiscipline(d.id);
+              trackEvent("rankings_category_select", { discipline: d.id });
+              trackEvent("rankings_filter", { filter_type: "discipline" });
+            }}
             className={cn(
               "px-3 py-1 font-display font-bold text-[11px] tracking-wider rounded-full border",
               discipline === d.id
@@ -248,6 +253,12 @@ export function RankingsFullTable({
                     <li key={r.id}>
                       <Link
                         href={`/fighters/${r.athleteId}`}
+                        onClick={() =>
+                          trackEvent("rankings_fighter_click", {
+                            ranking_division: r.division,
+                            ranking_position: r.position,
+                          })
+                        }
                         className={`flex items-center gap-4 py-3 px-2 rounded-xl transition-colors ${
                           r.position <= 3
                             ? "hover:bg-gold/5"

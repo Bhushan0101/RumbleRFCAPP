@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Barlow, Barlow_Condensed } from "next/font/google";
+import { CookieConsent } from "@/components/site/cookie-consent";
 import "./globals.css";
 
 const barlow = Barlow({
@@ -53,6 +54,7 @@ export default function RootLayout({
       className={`${barlow.variable} ${barlowCondensed.variable} antialiased`}
     >
       <body className="min-h-screen flex flex-col bg-bg text-text">
+        <CookieConsent />
         {children}
       </body>
     </html>

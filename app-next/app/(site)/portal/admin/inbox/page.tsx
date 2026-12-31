@@ -18,6 +18,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   gym_approved: "Gym approved",
   gym_join_request: "Gym join request",
   class_booking: "Class booking",
+  professional_record_reminder: "Professional record reminder",
 };
 
 export default async function AdminInboxPage() {

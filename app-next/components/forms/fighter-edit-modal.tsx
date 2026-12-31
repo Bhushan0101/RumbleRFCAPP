@@ -35,6 +35,9 @@ export type FighterEditInitial = {
       wins: number;
       losses: number;
       draws: number;
+      proWins: number;
+      proLosses: number;
+      proDraws: number;
       isPrimary: number;
     }[];
   };
@@ -53,10 +56,13 @@ export function FighterEditModal({
   fighter,
   clubs,
   coaches,
+  showApprovalControls = true,
 }: {
   fighter: FighterEditInitial;
   clubs: ClubOption[];
   coaches: CoachOption[];
+  /** Pending applications are reviewed in the outer card, not this editor. */
+  showApprovalControls?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [state, action, pending] = useActionState(updateFighter, initialState);
@@ -135,8 +141,8 @@ export function FighterEditModal({
               />
 
               <div className="space-y-4">
-                {/* Decision */}
-                <Fieldset legend="Decision">
+                {/* Approval decisions remain in the outer review card for pending applications. */}
+                {showApprovalControls && <Fieldset legend="Decision">
                   <Row>
                     <Field label="Status">
                       <select
@@ -161,7 +167,7 @@ export function FighterEditModal({
                       />
                     </Field>
                   </Row>
-                </Fieldset>
+                </Fieldset>}
 
                 {/* Identity */}
                 <Fieldset legend="Identity">

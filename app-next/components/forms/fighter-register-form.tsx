@@ -6,11 +6,13 @@ import { registerFighter, type FormState } from "@/app/actions/public";
 import {
   MARTIAL_ARTS,
   classesForMartialArt,
+  classUsesSplitRecord,
   martialArtRequiresClass,
 } from "@/lib/martial-arts";
 import { PasswordInput } from "@/components/forms/password-input";
 import { GENDERS, divisionsFor } from "@/lib/divisions";
 import { COUNTRIES } from "@/lib/countries";
+import { trackEvent } from "@/lib/analytics";
 
 const initial: FormState = { ok: false, message: "" };
 
@@ -48,6 +50,9 @@ type DiscRow = {
   wins: number;
   losses: number;
   draws: number;
+  proWins: number;
+  proLosses: number;
+  proDraws: number;
 };
 
 export type GymOption = { id: number; name: string; city: string };
@@ -68,6 +73,8 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
   const allConsentsOk = acceptTerms && acceptPrivacy && acceptAccuracy;
   const submitIntent = React.useRef(false);
   const formRef = React.useRef<HTMLFormElement>(null);
+  const completedTracked = React.useRef(false);
+  const reportedStep = React.useRef<Step | null>(null);
 
   const selected = Object.keys(rows);
   const effectivePrimary = primary || selected[0] || "";
@@ -87,6 +94,9 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
         wins: rows[id].wins,
         losses: rows[id].losses,
         draws: rows[id].draws,
+        pro_wins: rows[id].proWins,
+        pro_losses: rows[id].proLosses,
+        pro_draws: rows[id].proDraws,
         is_primary: id === effectivePrimary,
       })),
     );
@@ -97,7 +107,10 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
       const next = { ...prev };
       if (on) {
         if (!next[id]) {
-          next[id] = { martialArt: id, classCode: "", wins: 0, losses: 0, draws: 0 };
+          next[id] = {
+            martialArt: id, classCode: "", wins: 0, losses: 0, draws: 0,
+            proWins: 0, proLosses: 0, proDraws: 0,
+          };
         }
       } else {
         delete next[id];
@@ -116,6 +129,21 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
     if (target) setStep(target);
   }, [state.errors]);
 
+  React.useEffect(() => {
+    if (reportedStep.current !== step) {
+      reportedStep.current = step;
+      trackEvent(step === 1 ? "registration_started" : "registration_step", {
+        registration_step: step,
+      });
+    }
+  }, [step]);
+
+  React.useEffect(() => {
+    if (!state.ok || completedTracked.current) return;
+    completedTracked.current = true;
+    trackEvent("registration_completed", { registration_method: "fighter_application" });
+  }, [state.ok]);
+
   function validateStep(current: Step): boolean {
     setStepError("");
     const form = formRef.current;
@@ -123,16 +151,19 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
     if (current === 2) {
       if (selected.length === 0) {
         setStepError("Pick at least one discipline.");
+        trackEvent("registration_validation_failed", { error_category: "discipline" });
         return false;
       }
       for (const id of selected) {
         if (martialArtRequiresClass(id) && !rows[id].classCode) {
           setStepError(`Pick a class for ${id}.`);
+          trackEvent("registration_validation_failed", { error_category: "class" });
           return false;
         }
       }
       if (!effectivePrimary) {
         setStepError("Mark one discipline as primary.");
+        trackEvent("registration_validation_failed", { error_category: "primary_discipline" });
         return false;
       }
     }
@@ -140,6 +171,7 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
       const dobInput = form.querySelector<HTMLInputElement>('input[name="date_of_birth"]');
       if (!dobInput || !dobInput.value) {
         setStepError("Enter your date of birth.");
+        trackEvent("registration_validation_failed", { error_category: "required_field" });
         const firstDaySelect = form.querySelector(
           'select[aria-label="Day"]',
         ) as HTMLSelectElement | null;
@@ -153,10 +185,12 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
       }
       if (!gymChoice) {
         setStepError("Pick your gym from the list — or choose \"My gym isn't listed\".");
+        trackEvent("registration_validation_failed", { error_category: "gym_selection" });
         return false;
       }
       if (gymChoice === "new" && !gymNameNew.trim()) {
         setStepError("Type your gym's name.");
+        trackEvent("registration_validation_failed", { error_category: "gym_name" });
         return false;
       }
     }
@@ -181,6 +215,7 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
         el.validationMessage ||
         `Please complete the "${(el.getAttribute("name") ?? "field").replace(/_/g, " ")}" field.`;
       setStepError(msg);
+      trackEvent("registration_validation_failed", { error_category: "required_field" });
       if (typeof el.reportValidity === "function") el.reportValidity();
       return false;
     }
@@ -606,8 +641,8 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
             Declare a fight record per discipline <span className="text-neutral-400">(optional)</span>
           </legend>
           <p className="text-xs text-muted mb-3">
-            Share any prior competition record for each discipline you picked.
-            Leave at 0 if you don&apos;t have one yet.
+            For C, B and A Class, enter amateur and professional records separately.
+            Leave a record at 0 if it does not apply yet.
           </p>
           {selected.length === 0 ? (
             <p className="text-xs text-red-400">
@@ -618,6 +653,7 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
               {selected.map((id) => {
                 const label = MARTIAL_ARTS.find((m) => m.id === id)?.name ?? id;
                 const r = rows[id];
+                const hasSplitRecord = classUsesSplitRecord(r.classCode);
                 return (
                   <div key={id} className="border border-border/60 rounded-lg p-3">
                     <p className="font-display text-xs tracking-wider text-gold uppercase mb-2">
@@ -628,23 +664,14 @@ export function FighterRegisterForm({ gyms = [] }: { gyms?: GymOption[] }) {
                         </span>
                       )}
                     </p>
-                    <div className="grid grid-cols-3 gap-3">
-                      <RecordInput
-                        label="Wins"
-                        value={r.wins}
-                        onChange={(v) => updateRow(id, "wins", v)}
-                      />
-                      <RecordInput
-                        label="Losses"
-                        value={r.losses}
-                        onChange={(v) => updateRow(id, "losses", v)}
-                      />
-                      <RecordInput
-                        label="Draws"
-                        value={r.draws}
-                        onChange={(v) => updateRow(id, "draws", v)}
-                      />
-                    </div>
+                    {hasSplitRecord ? (
+                      <div className="space-y-3">
+                        <RecordFields title="Amateur record" values={{ wins: r.wins, losses: r.losses, draws: r.draws }} onChange={(key, value) => updateRow(id, key, value)} />
+                        <RecordFields title="Professional record" values={{ wins: r.proWins, losses: r.proLosses, draws: r.proDraws }} onChange={(key, value) => updateRow(id, key === "wins" ? "proWins" : key === "losses" ? "proLosses" : "proDraws", value)} />
+                      </div>
+                    ) : (
+                      <RecordFields title="Competition record" values={{ wins: r.wins, losses: r.losses, draws: r.draws }} onChange={(key, value) => updateRow(id, key, value)} />
+                    )}
                   </div>
                 );
               })}
@@ -853,6 +880,27 @@ function Field({
         <span className="text-red-400 text-xs mt-1 block">{errors.join(", ")}</span>
       )}
     </label>
+  );
+}
+
+function RecordFields({
+  title,
+  values,
+  onChange,
+}: {
+  title: string;
+  values: { wins: number; losses: number; draws: number };
+  onChange: (key: "wins" | "losses" | "draws", value: number) => void;
+}) {
+  return (
+    <div>
+      <p className="text-[10px] font-display tracking-wider text-muted uppercase mb-2">{title}</p>
+      <div className="grid grid-cols-3 gap-3">
+        <RecordInput label="Wins" value={values.wins} onChange={(v) => onChange("wins", v)} />
+        <RecordInput label="Losses" value={values.losses} onChange={(v) => onChange("losses", v)} />
+        <RecordInput label="Draws" value={values.draws} onChange={(v) => onChange("draws", v)} />
+      </div>
+    </div>
   );
 }
 

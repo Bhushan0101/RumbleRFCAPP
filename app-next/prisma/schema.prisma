@@ -138,9 +138,11 @@ model FighterPhoto {
   @@map("fighter_photos")
 }
 
-// Per-discipline class + declared W-L-D. One row per (athlete, martialArt).
-// The primary row is mirrored onto Athlete.martialArt/classCode/wins/losses/draws
-// so existing read sites keep working unchanged.
+// Per-discipline class + declared records. One row per (athlete, martialArt).
+// wins/losses/draws are the existing amateur/legacy record. C/B/A fighters
+// additionally declare a separate professional record. The primary row is
+// mirrored onto Athlete.martialArt/classCode/wins/losses/draws so existing
+// rankings and event-result processing keep working unchanged.
 model AthleteDiscipline {
   id         Int      @id @default(autoincrement())
   athleteId  Int
@@ -149,6 +151,12 @@ model AthleteDiscipline {
   wins       Int      @default(0)
   losses     Int      @default(0)
   draws      Int      @default(0)
+  proWins    Int      @default(0)
+  proLosses  Int      @default(0)
+  proDraws   Int      @default(0)
+  // Set after the daily reminder email is delivered, so each eligible
+  // fighter receives one invitation rather than repeated daily emails.
+  proRecordReminderSentAt DateTime?
   isPrimary  Int      @default(0)
   athlete    Athlete  @relation(fields: [athleteId], references: [id], onDelete: Cascade)
 

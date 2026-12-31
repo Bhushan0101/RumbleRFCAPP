@@ -85,7 +85,24 @@ async function main() {
     console.log("[boot] R2 creds absent — backup scheduler not started");
   }
 
-  // 4. Hand off to the Next.js server.
+  // 4. Invite eligible C/B/A fighters to submit their missing professional
+  // record. The worker marks each delivery, so it does not send daily spam.
+  if (process.env.WUCO_ZEPTOMAIL_API_KEY) {
+    const { spawn } = require("node:child_process");
+    console.log("[boot] starting professional-record reminder scheduler…");
+    const scheduler = spawn("node", ["./scripts/schedule-professional-record-reminders.cjs"], {
+      stdio: "inherit",
+      env: process.env,
+      detached: false,
+    });
+    scheduler.on("error", (err) => {
+      console.error("[boot] professional-record scheduler spawn failed:", err);
+    });
+  } else {
+    console.log("[boot] ZeptoMail key absent — professional-record reminders not started");
+  }
+
+  // 5. Hand off to the Next.js server.
   console.log("[boot] starting Next.js…");
   // Use execSync so `next start` inherits stdio and the Render log stream.
   // This blocks forever — correct behaviour for a server process.

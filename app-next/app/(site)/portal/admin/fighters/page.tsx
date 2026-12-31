@@ -62,7 +62,7 @@ export default async function AdminFightersPage({
     orderBy: [{ approvalStatus: "asc" }, { athlete: { name: "asc" } }],
   });
 
-  // Dropdown options for the full-edit form on approved rows.
+  // Dropdown options for the fighter editor, including pending applications.
   const [allGyms, allCoaches] = await Promise.all([
     prisma.gym.findMany({
       where: { status: "active" },
@@ -201,8 +201,7 @@ export default async function AdminFightersPage({
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <StatusBadge status={a.approvalStatus} />
-                    {a.approvalStatus === "approved" && (
-                      <FighterEditModal
+                    <FighterEditModal
                         fighter={{
                           athleteId: a.athleteId,
                           athlete: {
@@ -227,6 +226,9 @@ export default async function AdminFightersPage({
                               wins: d.wins,
                               losses: d.losses,
                               draws: d.draws,
+                              proWins: d.proWins,
+                              proLosses: d.proLosses,
+                              proDraws: d.proDraws,
                               isPrimary: d.isPrimary,
                             })),
                           },
@@ -239,8 +241,8 @@ export default async function AdminFightersPage({
                         }}
                         clubs={allGyms}
                         coaches={allCoaches}
+                        showApprovalControls={a.approvalStatus === "approved"}
                       />
-                    )}
                   </div>
                 </header>
 
@@ -280,8 +282,9 @@ export default async function AdminFightersPage({
                       </div>
                     </div>
                     <div className="bg-bg border border-dashed border-border rounded-lg p-4 text-xs text-muted">
-                      Full edit opens once this fighter is approved. Use the
-                      review decision on the left to approve first.
+                      Use <span className="text-gold font-display">Edit fighter →</span> above to
+                      correct this application before approving it. Saving keeps
+                      the current pending status unless you change it in the editor.
                     </div>
                   </div>
                 )}

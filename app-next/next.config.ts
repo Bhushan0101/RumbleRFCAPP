@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 // Security headers applied to every response. Tuned for the current app:
-// no analytics, no third-party scripts/fonts/images — everything is served
-// from our own origin plus the Render/Cloudflare edge. If we add Google
-// Analytics / Plausible / an embedded map later, extend the CSP sources here.
+// everything is served from our own origin plus the Render/Cloudflare edge,
+// except Google Tag Manager + Analytics, which load only after cookie consent
+// (lib/analytics.ts). Any other third party needs its CSP sources added here.
 const SECURITY_HEADERS = [
   // Force HTTPS for the next 2 years. Only safe once HTTPS is working; our
   // production domain already enforces it at the Render edge.
@@ -37,15 +37,16 @@ const SECURITY_HEADERS = [
   //     (passport card) set inline style attributes.
   //   img-src — own origin + data: for QR codes + blob: for export previews.
   //   connect-src — server actions + Next data fetches only talk to us.
+  //   Google hosts — Google's documented list for Analytics without ads.
   {
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' blob: data:",
+      "img-src 'self' blob: data: https://www.googletagmanager.com https://*.google-analytics.com",
       "font-src 'self' data:",
-      "connect-src 'self'",
+      "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com",
       "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",

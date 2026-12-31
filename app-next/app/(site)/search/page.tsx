@@ -100,6 +100,7 @@ export default async function SearchPage({
       <Container className="py-10 space-y-8">
         <form
           method="get"
+          data-analytics-search="search_page"
           className="bg-surface border border-border rounded-xl p-4 md:p-5 flex flex-col sm:flex-row gap-3"
         >
           <input

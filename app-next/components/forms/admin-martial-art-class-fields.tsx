@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   MARTIAL_ARTS,
   classesForMartialArt,
+  classUsesSplitRecord,
   martialArtRequiresClass,
   martialArtName,
 } from "@/lib/martial-arts";
@@ -15,6 +16,9 @@ export type InitialDiscipline = {
   wins: number;
   losses: number;
   draws: number;
+  proWins: number;
+  proLosses: number;
+  proDraws: number;
   isPrimary: number;
 };
 
@@ -24,6 +28,9 @@ type Row = {
   wins: number;
   losses: number;
   draws: number;
+  proWins: number;
+  proLosses: number;
+  proDraws: number;
 };
 
 export function AdminMartialArtClassFields({
@@ -49,6 +56,9 @@ export function AdminMartialArtClassFields({
         wins: d.wins,
         losses: d.losses,
         draws: d.draws,
+        proWins: d.proWins,
+        proLosses: d.proLosses,
+        proDraws: d.proDraws,
       };
     }
     return out;
@@ -72,6 +82,9 @@ export function AdminMartialArtClassFields({
           wins: rows[id].wins,
           losses: rows[id].losses,
           draws: rows[id].draws,
+          pro_wins: rows[id].proWins,
+          pro_losses: rows[id].proLosses,
+          pro_draws: rows[id].proDraws,
           is_primary: id === effectivePrimary,
         })),
       ),
@@ -82,7 +95,10 @@ export function AdminMartialArtClassFields({
     setRows((prev) => {
       const next = { ...prev };
       if (on) {
-        if (!next[id]) next[id] = { martialArt: id, classCode: "", wins: 0, losses: 0, draws: 0 };
+        if (!next[id]) next[id] = {
+          martialArt: id, classCode: "", wins: 0, losses: 0, draws: 0,
+          proWins: 0, proLosses: 0, proDraws: 0,
+        };
       } else {
         delete next[id];
       }
@@ -198,27 +214,57 @@ export function AdminMartialArtClassFields({
                   </select>
                 )}
                 {on && (
-                  <div className="grid grid-cols-3 gap-1 mt-2">
-                    {(["wins", "losses", "draws"] as const).map((k) => (
-                      <label key={k} className="block">
-                        <span className="text-[9px] text-gold uppercase">{k}</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={999}
-                          value={String(rows[m.id][k])}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onChange={(e) => {
-                            // Strip leading zeros so the field never displays "07".
-                            const raw = e.target.value.replace(/^0+(?=\d)/, "");
-                            const n = raw === "" ? 0 : Number(raw);
-                            update(m.id, k, Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
-                          }}
-                          className="w-full px-2 py-1 bg-bg border border-border text-white text-xs"
-                        />
-                      </label>
-                    ))}
-                  </div>
+                  <>
+                    {classUsesSplitRecord(rows[m.id].classCode) && (
+                      <p className="text-[9px] text-gold uppercase mt-2">Amateur record</p>
+                    )}
+                    <div className="grid grid-cols-3 gap-1 mt-2">
+                      {(["wins", "losses", "draws"] as const).map((k) => (
+                        <label key={k} className="block">
+                          <span className="text-[9px] text-gold uppercase">{k}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={999}
+                            value={String(rows[m.id][k])}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => {
+                              // Strip leading zeros so the field never displays "07".
+                              const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                              const n = raw === "" ? 0 : Number(raw);
+                              update(m.id, k, Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
+                            }}
+                            className="w-full px-2 py-1 bg-bg border border-border text-white text-xs"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {classUsesSplitRecord(rows[m.id].classCode) && (
+                      <>
+                      <p className="text-[9px] text-gold uppercase mt-2">Professional record</p>
+                      <div className="grid grid-cols-3 gap-1 mt-1">
+                        {(["proWins", "proLosses", "proDraws"] as const).map((k) => (
+                          <label key={k} className="block">
+                            <span className="text-[9px] text-gold uppercase">{k.replace("pro", "")}</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={999}
+                              value={String(rows[m.id][k])}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onChange={(e) => {
+                                const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                                const n = raw === "" ? 0 : Number(raw);
+                                update(m.id, k, Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
+                              }}
+                              className="w-full px-2 py-1 bg-bg border border-border text-white text-xs"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      </>
+                    )}
+                  </>
                 )}
               </div>
             );

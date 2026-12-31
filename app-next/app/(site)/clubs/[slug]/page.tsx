@@ -11,6 +11,8 @@ import { RankMedal } from "@/components/ui/rank-medal";
 import { ClubTabs, type Tab } from "@/components/site/club-tabs";
 import { PhotoGallery } from "@/components/site/photo-gallery";
 import { divisionShortLabel } from "@/lib/divisions";
+import { AnalyticsEvent } from "@/components/site/analytics-event";
+import { TrackedLink } from "@/components/site/tracked-link";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const KIND_LABEL: Record<string, string> = {
@@ -89,6 +91,7 @@ export default async function GymPage({ params }: { params: Params }) {
 
   return (
     <>
+      <AnalyticsEvent name="club_profile_view" params={{ club_slug: gym.slug ?? "unknown", club_name: gym.name.slice(0, 80) }} />
       <PageHeader eyebrow={gym.city || "W.U.C.O affiliated club"} title={gym.name}>
         {gym.about}
       </PageHeader>
@@ -148,9 +151,9 @@ export default async function GymPage({ params }: { params: Params }) {
                   <div>
                     <dt className="text-[10px] uppercase tracking-wider text-muted">Website</dt>
                     <dd className="text-gold">
-                      <a href={gym!.website} target="_blank" rel="noopener noreferrer">
+                      <TrackedLink href={gym!.website} target="_blank" rel="noopener noreferrer" event="club_website_click" params={{ club_slug: gym!.slug ?? "unknown" }}>
                         {gym!.website}
-                      </a>
+                      </TrackedLink>
                     </dd>
                   </div>
                 )}
@@ -326,14 +329,16 @@ export default async function GymPage({ params }: { params: Params }) {
                       {money(p.priceCents)}
                     </span>
                     {p.revolutUrl && (
-                      <a
+                      <TrackedLink
                         href={p.revolutUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        event="club_contact_click"
+                        params={{ club_slug: gym!.slug ?? "unknown", contact_type: "purchase" }}
                         className="bg-gold text-bg px-3 py-2 font-display text-[10px] tracking-wider hover:bg-gold-hi"
                       >
                         BUY →
-                      </a>
+                      </TrackedLink>
                     )}
                   </div>
                 </li>

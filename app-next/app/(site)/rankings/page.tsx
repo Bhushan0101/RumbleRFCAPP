@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ComingSoonBanner } from "@/components/site/coming-soon-banner";
 import {
   RankingsFullTable,
   type RankingsFullRow,
@@ -62,6 +63,11 @@ export default async function RankingsPage() {
         Published standings by weight division. Positions are managed by W.U.C.O
         administrators; fight results update records, not ranking positions.
       </PageHeader>
+      {rows.length === 0 && (
+        <ComingSoonBanner title="National rankings are coming soon.">
+          Official rankings will appear here once they have been published.
+        </ComingSoonBanner>
+      )}
       <Container className="py-10">
         {rows.length === 0 ? (
           <EmptyState title="No rankings published yet." />

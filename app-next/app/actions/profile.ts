@@ -4,6 +4,14 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  MARTIAL_ARTS,
+  classesForMartialArt,
+  classUsesSplitRecord,
+  martialArtRequiresClass,
+} from "@/lib/martial-arts";
+import { isValidDivision } from "@/lib/divisions";
+import { isValidCountryName } from "@/lib/countries";
 
 const profileSchema = z.object({
   name: z.string().min(1).max(120),
@@ -21,6 +29,129 @@ const profileSchema = z.object({
 });
 
 export type ProfileState = { ok: boolean; message: string };
+
+const MARTIAL_ART_IDS = MARTIAL_ARTS.map((martialArt) => martialArt.id) as [string, ...string[]];
+const pendingDisciplineSchema = z.object({
+  martial_art: z.enum(MARTIAL_ART_IDS),
+  class_code: z.string().max(40).optional().default(""),
+  wins: z.coerce.number().int().min(0).max(999).optional().default(0),
+  losses: z.coerce.number().int().min(0).max(999).optional().default(0),
+  draws: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_wins: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_losses: z.coerce.number().int().min(0).max(999).optional().default(0),
+  pro_draws: z.coerce.number().int().min(0).max(999).optional().default(0),
+  is_primary: z.boolean().optional().default(false),
+});
+
+const pendingApplicationSchema = z.object({
+  name: z.string().min(1).max(120),
+  gender: z.enum(["male", "female"]),
+  division: z.string().min(1).max(120),
+  custom_weight: z.string().max(40).optional().default(""),
+  country: z.string().min(1).max(60),
+  date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date of birth."),
+  gym_choice: z.string().min(1, "Pick your gym."),
+  gym_name_new: z.string().max(200).optional().default(""),
+  disciplines: z.string().transform((raw, ctx) => {
+    try {
+      return z.array(pendingDisciplineSchema).min(1).parse(JSON.parse(raw));
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Pick at least one discipline." });
+      return z.NEVER;
+    }
+  }),
+});
+
+/** Update an application while it is still awaiting W.U.C.O approval. */
+export async function updatePendingApplication(
+  _prev: ProfileState,
+  formData: FormData,
+): Promise<ProfileState> {
+  const session = await auth();
+  if (!session?.user?.id) return { ok: false, message: "Please sign in." };
+  const parsed = pendingApplicationSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Please correct the form." };
+
+  const profile = await prisma.fighterProfile.findUnique({
+    where: { userId: Number(session.user.id) },
+    select: { athleteId: true, approvalStatus: true },
+  });
+  if (!profile || profile.approvalStatus !== "pending_approval") {
+    return { ok: false, message: "Only applications awaiting approval can be edited here." };
+  }
+
+  const d = parsed.data;
+  const seen = new Set<string>();
+  let primaryCount = 0;
+  for (const discipline of d.disciplines) {
+    if (seen.has(discipline.martial_art)) return { ok: false, message: "Each discipline can only be selected once." };
+    seen.add(discipline.martial_art);
+    if (discipline.is_primary) primaryCount += 1;
+    if (martialArtRequiresClass(discipline.martial_art)) {
+      const allowed = classesForMartialArt(discipline.martial_art).map((item) => item.id);
+      if (!allowed.includes(discipline.class_code)) return { ok: false, message: "Choose a valid class for each discipline." };
+    }
+  }
+  if (primaryCount !== 1) return { ok: false, message: "Choose exactly one primary discipline." };
+  const primary = d.disciplines.find((discipline) => discipline.is_primary)!;
+  if (!isValidDivision(d.gender, primary.martial_art, d.division)) {
+    return { ok: false, message: "Choose a valid division for your primary discipline." };
+  }
+  if (d.division === "OTHER" && !d.custom_weight.trim()) {
+    return { ok: false, message: "Enter your custom weight." };
+  }
+  if (!isValidCountryName(d.country)) return { ok: false, message: "Choose a valid country." };
+
+  const selectedGymId = d.gym_choice === "new" ? 0 : Number(d.gym_choice);
+  if (d.gym_choice !== "new" && (!Number.isInteger(selectedGymId) || selectedGymId <= 0)) {
+    return { ok: false, message: "Pick your gym from the list." };
+  }
+  const gym = selectedGymId
+    ? await prisma.gym.findFirst({ where: { id: selectedGymId, status: "active" }, select: { id: true, name: true } })
+    : null;
+  if (selectedGymId && !gym) return { ok: false, message: "That gym is no longer available. Pick another one." };
+  if (!selectedGymId && !d.gym_name_new.trim()) return { ok: false, message: "Enter your gym name." };
+
+  await prisma.$transaction(async (tx) => {
+    await tx.athlete.update({
+      where: { id: profile.athleteId },
+      data: {
+        name: d.name.trim(), gender: d.gender, division: d.division,
+        customWeight: d.division === "OTHER" ? d.custom_weight.trim() : "",
+        country: d.country, dateOfBirth: d.date_of_birth,
+        martialArt: primary.martial_art, classCode: primary.class_code || null,
+        wins: primary.wins, losses: primary.losses, draws: primary.draws,
+        declaredWins: primary.wins, declaredLosses: primary.losses, declaredDraws: primary.draws,
+        pendingGymName: gym ? "" : d.gym_name_new.trim(),
+      },
+    });
+    await tx.portalUser.update({ where: { id: Number(session.user.id) }, data: { name: d.name.trim() } });
+    await tx.athleteDiscipline.deleteMany({ where: { athleteId: profile.athleteId } });
+    await tx.athleteDiscipline.createMany({
+      data: d.disciplines.map((discipline) => ({
+        athleteId: profile.athleteId, martialArt: discipline.martial_art,
+        classCode: discipline.class_code || null, wins: discipline.wins,
+        losses: discipline.losses, draws: discipline.draws,
+        proWins: classUsesSplitRecord(discipline.class_code) ? discipline.pro_wins : 0,
+        proLosses: classUsesSplitRecord(discipline.class_code) ? discipline.pro_losses : 0,
+        proDraws: classUsesSplitRecord(discipline.class_code) ? discipline.pro_draws : 0,
+        isPrimary: discipline.is_primary ? 1 : 0,
+      })),
+    });
+    await tx.gymJoinRequest.deleteMany({ where: { userId: Number(session.user.id), status: "pending" } });
+    if (gym) {
+      await tx.gymJoinRequest.create({
+        data: { gymId: gym.id, userId: Number(session.user.id), status: "pending", reviewNote: "Updated during fighter application edit" },
+      });
+    }
+    await tx.applicationAudit.create({
+      data: { athleteId: profile.athleteId, actorId: Number(session.user.id), action: "application_updated", note: `Updated by fighter before approval. Gym: ${gym?.name ?? d.gym_name_new.trim()}.` },
+    });
+  });
+  revalidatePath("/portal/pending");
+  revalidatePath("/portal/admin/fighters");
+  return { ok: true, message: "Your application changes have been saved and will be reviewed by W.U.C.O." };
+}
 
 export async function updateOwnProfile(
   _prev: ProfileState,

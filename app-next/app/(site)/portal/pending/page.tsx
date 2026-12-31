@@ -6,6 +6,7 @@ import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { signOutAction } from "@/app/actions/auth";
 import { Clock, CheckCircle2, XCircle, LifeBuoy } from "lucide-react";
+import { PendingApplicationEditForm } from "@/components/forms/pending-application-edit-form";
 
 export const metadata = { title: "Application status" };
 
@@ -22,8 +23,19 @@ export default async function PendingApprovalPage() {
 
   const profile = await prisma.fighterProfile.findFirst({
     where: { userId: Number(session.user.id) },
-    select: { approvalStatus: true, reviewNote: true },
+    include: { athlete: { include: { disciplines: true } } },
   });
+
+  const gyms = profile?.approvalStatus === "pending_approval"
+    ? await prisma.gym.findMany({ where: { status: "active" }, select: { id: true, name: true, city: true }, orderBy: { name: "asc" } })
+    : [];
+  const pendingGymRequest = profile?.approvalStatus === "pending_approval"
+    ? await prisma.gymJoinRequest.findFirst({
+      where: { userId: Number(session.user.id), status: "pending" },
+      select: { gymId: true },
+      orderBy: { createdAt: "desc" },
+    })
+    : null;
 
   // Approved fighters belong on the dashboard.
   if (profile?.approvalStatus === "approved") redirect("/portal");
@@ -49,11 +61,30 @@ export default async function PendingApprovalPage() {
                 <p className="text-sm text-muted mt-2">
                   Your application has been received and is in the admin
                   review queue. You&apos;ll receive an email once the
-                  decision is made. Nothing else is required from you right
-                  now.
+                  decision is made. You can still correct your application below.
                 </p>
               </div>
             </div>
+          </section>
+        )}
+
+        {status === "pending_approval" && profile?.athlete && (
+          <section>
+            <h2 className="font-display text-xl text-white tracking-wider mb-3">Edit application</h2>
+            <PendingApplicationEditForm
+              athlete={{
+                name: profile.athlete.name,
+                gender: profile.athlete.gender,
+                division: profile.athlete.division,
+                customWeight: profile.athlete.customWeight,
+                country: profile.athlete.country,
+                dateOfBirth: profile.athlete.dateOfBirth,
+                pendingGymName: profile.athlete.pendingGymName,
+                disciplines: profile.athlete.disciplines,
+              }}
+              initialGymChoice={profile.athlete.pendingGymName ? "new" : pendingGymRequest ? String(pendingGymRequest.gymId) : ""}
+              gyms={gyms}
+            />
           </section>
         )}
 

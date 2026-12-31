@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
-import { BetaRibbon } from "@/components/site/beta-ribbon";
+import { ReleaseBanner } from "@/components/site/release-banner";
 
 export default function PublicLayout({
   children,
@@ -10,7 +10,7 @@ export default function PublicLayout({
 }) {
   return (
     <>
-      <BetaRibbon />
+      <ReleaseBanner />
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <SiteFooter />

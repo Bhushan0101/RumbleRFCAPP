@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/site/page-header";
 import Link from "next/link";
 import { EventInterestBlock } from "@/components/site/event-interest-block";
 import { LiveEventAutoRefresh } from "@/components/site/live-event-auto-refresh";
+import { AnalyticsEvent } from "@/components/site/analytics-event";
 
 type Params = Promise<{ id: string }>;
 
@@ -94,6 +95,7 @@ export default async function EventPage({ params }: { params: Params }) {
 
   return (
     <>
+      <AnalyticsEvent name="event_details_view" params={{ event_id: e.id, event_status: e.status.toLowerCase() }} />
       {isLive && <LiveEventAutoRefresh seconds={10} />}
       {e.posterUrl && (
         <div className="relative w-full aspect-[21/9] max-h-[480px] overflow-hidden">

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/site/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ComingSoonBanner } from "@/components/site/coming-soon-banner";
 
 export const metadata = {
   title: "Events",
@@ -23,6 +24,11 @@ export default async function EventsPage() {
         Upcoming showcases, national championships and sanctioned events. Only
         published events are shown.
       </PageHeader>
+      {events.length === 0 && (
+        <ComingSoonBanner title="W.U.C.O events are coming soon.">
+          New showcases, championships and sanctioned fight cards will appear here.
+        </ComingSoonBanner>
+      )}
       <Container className="py-10">
         {events.length === 0 ? (
           <EmptyState

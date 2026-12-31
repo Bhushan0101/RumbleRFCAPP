@@ -3,7 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { PassportCard } from "@/components/site/passport-card";
 import { PassportExportBar } from "@/components/site/passport-export-bar";
-import { classDisplayName, martialArtRequiresClass } from "@/lib/martial-arts";
+import { classDisplayName, classUsesSplitRecord, martialArtRequiresClass } from "@/lib/martial-arts";
 import { divisionDisplayName, genderName } from "@/lib/divisions";
 
 type Params = Promise<{ fighterNo: string }>;
@@ -53,10 +53,12 @@ export default async function PassportPage({ params }: { params: Params }) {
   // Only approved + suspended fighters have a public-visible passport.
   if (approval !== "approved" && approval !== "suspended") notFound();
 
-  // Sort disciplines so primary shows first.
-  const disciplines = [...row.athlete.disciplines].sort(
-    (a, b) => b.isPrimary - a.isPrimary,
-  );
+  const primaryDiscipline =
+    row.athlete.disciplines.find((discipline) => discipline.isPrimary === 1) ??
+    row.athlete.disciplines[0];
+  const primaryMartialArt = primaryDiscipline?.martialArt ?? row.athlete.martialArt;
+  const primaryClassCode = primaryDiscipline?.classCode ?? row.athlete.classCode;
+  const hasSplitRecord = classUsesSplitRecord(primaryClassCode);
 
   // The division carried on the Athlete row is the fighter's primary division.
   // A matching Ranking row is the official allotted position (if set).
@@ -71,11 +73,14 @@ export default async function PassportPage({ params }: { params: Params }) {
       divisionDisplayName(row.athlete.gender, row.athlete.division) ||
       row.athlete.division,
     gender: genderName(row.athlete.gender),
-    classCode: martialArtRequiresClass(row.athlete.martialArt)
-      ? classDisplayName(row.athlete.martialArt, row.athlete.classCode) || row.athlete.classCode
+    classCode: martialArtRequiresClass(primaryMartialArt)
+      ? classDisplayName(primaryMartialArt, primaryClassCode) || primaryClassCode
       : null,
-    martialArt: row.athlete.martialArt,
-    record: `${row.athlete.wins}-${row.athlete.losses}-${row.athlete.draws}`,
+    martialArt: primaryMartialArt,
+    amateurRecord: `${row.athlete.wins}-${row.athlete.losses}-${row.athlete.draws}`,
+    proRecord: hasSplitRecord
+      ? `${primaryDiscipline?.proWins ?? 0}-${primaryDiscipline?.proLosses ?? 0}-${primaryDiscipline?.proDraws ?? 0}`
+      : null,
     status: statusLabel(approval),
     nationality: row.athlete.country || "Ireland",
     club:
@@ -84,14 +89,6 @@ export default async function PassportPage({ params }: { params: Params }) {
       "Independent",
     portraitUrl: row.athlete.portraitUrl ?? null,
     ranking: primaryRanking?.position ?? null,
-    disciplines: disciplines.map((d) => ({
-      martialArt: d.martialArt,
-      classCode: d.classCode,
-      wins: d.wins,
-      losses: d.losses,
-      draws: d.draws,
-      isPrimary: d.isPrimary,
-    })),
   };
 
   return (

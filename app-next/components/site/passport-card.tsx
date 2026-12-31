@@ -3,7 +3,7 @@
 import * as React from "react";
 import QRCode from "qrcode";
 import { User, Shield, Users, Flag, Scale, Activity, Trophy } from "lucide-react";
-import { martialArtName, classDisplayName, martialArtRequiresClass } from "@/lib/martial-arts";
+import { martialArtName } from "@/lib/martial-arts";
 
 // Status mapping — maps real DB values (approved / pending_approval / rejected) to
 // spec statuses (Active / Pending / Suspended) with the colour palette from the brief.
@@ -15,15 +15,6 @@ const STATUS_MAP: Record<string, { label: string; dot: string; text: string; bg:
   Inactive:   { label: "INACTIVE",   dot: "#94a3b8", text: "#cbd5e1", bg: "rgba(148,163,184,0.12)", border: "rgba(148,163,184,0.55)" },
 };
 
-type DisciplineRow = {
-  martialArt: string;
-  classCode: string | null;
-  wins: number;
-  losses: number;
-  draws: number;
-  isPrimary: number;
-};
-
 type Data = {
   fighterNo: string;
   name: string;
@@ -31,14 +22,14 @@ type Data = {
   gender: string;
   classCode: string | null;
   martialArt: string;
-  record: string;
+  amateurRecord: string;
+  proRecord: string | null;
   status: string; // one of STATUS_MAP keys
   nationality: string;
   club: string;
   portraitUrl: string | null;
   /** Primary-division ranking position once an admin allots it, else null. */
   ranking?: number | null;
-  disciplines?: DisciplineRow[];
 };
 
 // Hard-coded Irish tricolour corner ribbon via SVG so it renders crisp at any size.
@@ -122,15 +113,6 @@ export function PassportCard({ data }: { data: Data }) {
     setOrigin(window.location.origin);
   }, []);
   const qrUrl = origin ? `${origin}/passport/${encodeURIComponent(data.fighterNo)}` : "";
-
-  // Normalise and sort disciplines — primary first, rest alphabetical.
-  const disciplines = React.useMemo(() => {
-    const list = data.disciplines ?? [];
-    return [...list].sort((a, b) => {
-      if (a.isPrimary !== b.isPrimary) return b.isPrimary - a.isPrimary;
-      return martialArtName(a.martialArt).localeCompare(martialArtName(b.martialArt));
-    });
-  }, [data.disciplines]);
 
   const status = STATUS_MAP[data.status] ?? STATUS_MAP.Pending;
 
@@ -253,7 +235,7 @@ export function PassportCard({ data }: { data: Data }) {
           </div>
         </div>
 
-        {/* --- CENTRE: fighter info + discipline table --- */}
+        {/* --- CENTRE: fighter info + primary discipline record --- */}
         <section className="flex flex-col gap-3 md:gap-4 min-w-0">
           <div
             className="rounded-md p-3 md:p-4"
@@ -306,7 +288,7 @@ export function PassportCard({ data }: { data: Data }) {
             </div>
           </div>
 
-          {/* Discipline + Fight records table */}
+          {/* Primary discipline + fight records */}
           <div
             className="rounded-md p-3 md:p-4"
             style={{
@@ -318,53 +300,34 @@ export function PassportCard({ data }: { data: Data }) {
               <svg viewBox="0 0 24 24" aria-hidden className="w-4 h-4" fill="currentColor">
                 <path d="M4 4h5l2 3h9v13H4z" />
               </svg>
-              Disciplines &amp; Fight Records
+              Primary Discipline &amp; Fight Records
             </p>
-            {disciplines.length === 0 ? (
-              <p className="text-xs text-white/50 italic">No disciplines registered.</p>
-            ) : (
-              <table className="w-full text-xs md:text-sm">
-                <thead>
-                  <tr className="text-left">
-                    <th className="font-display text-[10px] md:text-[11px] tracking-[0.15em] text-gold uppercase py-1.5 pr-2">
-                      Discipline
-                    </th>
-                    <th className="font-display text-[10px] md:text-[11px] tracking-[0.15em] text-gold uppercase py-1.5 px-2">
-                      Classification
-                    </th>
-                    <th className="font-display text-[10px] md:text-[11px] tracking-[0.15em] text-gold uppercase py-1.5 px-2">
-                      Weight Division
-                    </th>
-                    <th className="font-display text-[10px] md:text-[11px] tracking-[0.15em] text-gold uppercase py-1.5 pl-2 text-right">
-                      W-L-D
-                    </th>
+            <table className="w-full text-xs md:text-sm">
+              <tbody>
+                <tr className="border-t border-gold/15">
+                  <th className="text-left py-1.5 pr-2 font-display text-[10px] tracking-[0.15em] text-gold uppercase">Discipline</th>
+                  <td className="py-1.5 text-right font-display font-bold tracking-wider text-white uppercase">{martialArtName(data.martialArt)} <PrimaryBadge /></td>
+                </tr>
+                <tr className="border-t border-gold/15">
+                  <th className="text-left py-1.5 pr-2 font-display text-[10px] tracking-[0.15em] text-gold uppercase">Classification</th>
+                  <td className="py-1.5 text-right font-display tracking-wider text-white">{data.classCode || "—"}</td>
+                </tr>
+                <tr className="border-t border-gold/15">
+                  <th className="text-left py-1.5 pr-2 font-display text-[10px] tracking-[0.15em] text-gold uppercase">Weight division</th>
+                  <td className="py-1.5 text-right font-display tracking-wider text-white">{formatDivisionShort(data.division)}</td>
+                </tr>
+                <tr className="border-t border-gold/15">
+                  <th className="text-left py-1.5 pr-2 font-display text-[10px] tracking-[0.15em] text-gold uppercase">Amateur W-L-D</th>
+                  <td className="py-1.5 text-right font-display tracking-wider text-white">{data.amateurRecord}</td>
+                </tr>
+                {data.proRecord && (
+                  <tr className="border-t border-gold/15">
+                    <th className="text-left py-1.5 pr-2 font-display text-[10px] tracking-[0.15em] text-gold uppercase">Professional W-L-D</th>
+                    <td className="py-1.5 text-right font-display tracking-wider text-white">{data.proRecord}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {disciplines.map((d) => (
-                    <tr key={d.martialArt} className="border-t border-gold/15">
-                      <td className="py-1.5 pr-2">
-                        <span className="font-display font-bold tracking-wider text-white uppercase">
-                          {martialArtName(d.martialArt)}
-                        </span>
-                        {d.isPrimary === 1 && <PrimaryBadge />}
-                      </td>
-                      <td className="py-1.5 px-2 font-display tracking-wider text-gold uppercase">
-                        {d.classCode && martialArtRequiresClass(d.martialArt)
-                          ? classDisplayName(d.martialArt, d.classCode).replace(/\s*\(.*\)$/, "")
-                          : "—"}
-                      </td>
-                      <td className="py-1.5 px-2 font-display tracking-wider text-white uppercase">
-                        {formatDivisionShort(data.division)}
-                      </td>
-                      <td className="py-1.5 pl-2 font-display tracking-wider text-white text-right">
-                        {d.wins}-{d.losses}-{d.draws}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                )}
+              </tbody>
+            </table>
             <p className="mt-2 pt-2 border-t border-gold/15 text-[10px] md:text-[11px] text-white/70 font-display tracking-wider flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="inline-flex items-center gap-1">
                 <PrimaryBadge inline />

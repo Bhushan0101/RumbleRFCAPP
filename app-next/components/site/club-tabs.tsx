@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { trackEvent } from "@/lib/analytics";
 
 export type Tab = {
   id: string;
@@ -33,7 +34,10 @@ export function ClubTabs({ tabs }: { tabs: Tab[] }) {
                   role="tab"
                   aria-selected={on}
                   aria-controls={`panel-${t.id}`}
-                  onClick={() => setActive(t.id)}
+                  onClick={() => {
+                    setActive(t.id);
+                    trackEvent("club_filter", { filter_type: "club_tab", filter_value: t.id });
+                  }}
                   className={`px-4 py-2 font-display text-xs tracking-wider uppercase transition-colors whitespace-nowrap rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
                     on
                       ? "bg-gold text-bg"

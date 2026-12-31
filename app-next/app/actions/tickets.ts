@@ -13,6 +13,7 @@ import {
   TICKET_STATUS_LABEL,
   type TicketStatus,
 } from "@/lib/tickets";
+import { classUsesSplitRecord, martialArtName } from "@/lib/martial-arts";
 
 export type TicketActionState = {
   ok: boolean;
@@ -138,6 +139,91 @@ export async function createTicket(
     "support_ticket_opened",
   );
 
+  revalidatePath("/portal/admin/tickets");
+  revalidatePath("/portal/tickets");
+  redirect(`/portal/tickets/${ticket.id}`);
+}
+
+// ---------- Professional-record request -----------------------------------
+// This is intentionally a ticket, not a direct profile edit: an administrator
+// verifies a submitted professional record before it is published.
+const professionalRecordSchema = z.object({
+  martial_art: z.string().min(1).max(60),
+  pro_wins: z.coerce.number().int().min(0).max(999),
+  pro_losses: z.coerce.number().int().min(0).max(999),
+  pro_draws: z.coerce.number().int().min(0).max(999),
+});
+
+export async function createProfessionalRecordTicket(
+  _prev: TicketActionState,
+  formData: FormData,
+): Promise<TicketActionState> {
+  const user = await requireSession();
+  const parsed = professionalRecordSchema.safeParse({
+    martial_art: formData.get("martial_art"),
+    pro_wins: formData.get("pro_wins"),
+    pro_losses: formData.get("pro_losses"),
+    pro_draws: formData.get("pro_draws"),
+  });
+  if (!parsed.success) {
+    return { ok: false, message: "Enter a valid professional W–L–D record." };
+  }
+  const recordTotal = parsed.data.pro_wins + parsed.data.pro_losses + parsed.data.pro_draws;
+  if (recordTotal === 0) {
+    return { ok: false, message: "Enter at least one professional result to submit a request." };
+  }
+
+  const profile = await prisma.fighterProfile.findUnique({
+    where: { userId: Number(user.id) },
+    include: { athlete: { include: { disciplines: true } } },
+  });
+  const discipline = profile?.athlete.disciplines.find(
+    (row) =>
+      row.martialArt === parsed.data.martial_art &&
+      classUsesSplitRecord(row.classCode) &&
+      row.wins + row.losses + row.draws > 0 &&
+      row.proWins + row.proLosses + row.proDraws === 0,
+  );
+  if (!discipline) {
+    return { ok: false, message: "This professional-record request is no longer available for that discipline." };
+  }
+
+  const subject = `Professional record update — ${martialArtName(discipline.martialArt)}`;
+  const existing = await prisma.supportTicket.findFirst({
+    where: {
+      userId: Number(user.id),
+      category: "record_update",
+      subject,
+      status: { in: ["open", "processing", "pending_close"] },
+    },
+    orderBy: { lastMessageAt: "desc" },
+  });
+  if (existing) redirect(`/portal/tickets/${existing.id}`);
+
+  const body = [
+    "Professional record update request",
+    `Discipline: ${martialArtName(discipline.martialArt)}`,
+    `Class: ${discipline.classCode}`,
+    `Submitted professional record (W-L-D): ${parsed.data.pro_wins}-${parsed.data.pro_losses}-${parsed.data.pro_draws}`,
+    `Current amateur record (W-L-D): ${discipline.wins}-${discipline.losses}-${discipline.draws}`,
+    "Please review and update my professional record.",
+  ].join("\n");
+  const ticket = await prisma.supportTicket.create({
+    data: {
+      userId: Number(user.id),
+      category: "record_update",
+      subject,
+      status: "open",
+      messages: {
+        create: { authorId: Number(user.id), body, kind: "message" },
+      },
+    },
+  });
+  await notifyAdmins(
+    `Professional record update request #${ticket.id} — ${user.name}`,
+    `From: ${user.name} <${user.email}>\n\n${body}\n\nReview: ${SITE_URL}/portal/admin/tickets/${ticket.id}`,
+    "support_ticket_opened",
+  );
   revalidatePath("/portal/admin/tickets");
   revalidatePath("/portal/tickets");
   redirect(`/portal/tickets/${ticket.id}`);
