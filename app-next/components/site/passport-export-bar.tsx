@@ -230,17 +230,30 @@ export function PassportExportBar({
   }
 
   async function downloadPng() {
+    // iOS Safari rejects downloads initiated after an awaited canvas render:
+    // by then it no longer treats the action as originating from the button
+    // click. Open a blank tab synchronously, then send the completed PNG to
+    // it. The browser's Save Image / Share action can then be used normally.
+    // Other browsers retain the familiar direct file download behaviour.
+    const safariImageTab = isIosSafari() ? window.open("", "_blank") : null;
     setBusy("png");
     try {
       const dataUrl = await renderCardPng();
+      if (safariImageTab) {
+        safariImageTab.location.href = dataUrl;
+        return;
+      }
+      const blob = await (await fetch(dataUrl)).blob();
+      const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = dataUrl;
+      a.href = objectUrl;
       a.download = `${fighterNo}-${slug(name)}-passport.png`;
-      // Mobile Safari needs the link to be in the DOM to trigger a download.
       document.body.appendChild(a);
       a.click();
       a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
     } catch (err) {
+      safariImageTab?.close();
       console.error("Passport PNG export failed:", err);
       const msg = err instanceof Error ? err.message : String(err);
       alert(
@@ -312,6 +325,13 @@ export function PassportExportBar({
       </button>
     </div>
   );
+}
+
+function isIosSafari() {
+  const userAgent = navigator.userAgent;
+  const isAppleMobile = /iPad|iPhone|iPod/.test(userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return isAppleMobile && /Safari/.test(userAgent) && !/CriOS|FxiOS|EdgiOS/.test(userAgent);
 }
 
 function measureImage(src: string): Promise<{ w: number; h: number }> {
